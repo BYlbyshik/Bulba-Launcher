@@ -60,7 +60,7 @@ sealed class Library
     internal Installed? Find(string id)
     {
         const string keyPath=@"Software\Microsoft\Windows\CurrentVersion\Uninstall";
-        if(id=="bulba") return new(Environment.ProcessPath!,Version(Environment.ProcessPath!,"1.0.0"),false);
+        if(id=="bulba") return new(Environment.ProcessPath!,Version(Environment.ProcessPath!,"1.0.1"),false);
         if(id=="orbit")
         {
             using var k=Registry.CurrentUser.OpenSubKey(keyPath+@"\OrbitLauncher");
@@ -76,6 +76,7 @@ sealed class Library
         if(Apps.TryGetValue(id,out var app) && File.Exists(app.Path) &&
             Path.GetFileName(app.Path).Equals(Exe(id),StringComparison.OrdinalIgnoreCase))
             return app;
+        if(testing)return null;
         if(id=="aura")
         {
             string standard=Path.Combine(Local,"Programs","AURA","AURA.exe");
@@ -195,7 +196,8 @@ sealed class Library
 
     internal async Task<string> Install(AppInfo app,Package pkg,string edition,IProgress<long> progress,CancellationToken cancel)
     {
-        bool setup=app.Id=="orbit";
+        bool auraSetup=app.Id=="aura" && pkg.Name.EndsWith("-Windows-x64-Setup.exe",StringComparison.Ordinal);
+        bool setup=app.Id=="orbit" || auraSetup;
         bool self=app.Id=="bulba";
         var before=Find(app.Id);
         if(before!=null && !setup && !self && !before.Managed)
@@ -214,13 +216,15 @@ sealed class Library
             progress.Report(-1);
             if(setup)
             {
-                if(edition is not ("launcher" or "messenger" or "complete")) throw new InvalidDataException();
                 var start=new ProcessStartInfo(archive){UseShellExecute=true,WorkingDirectory=stage};
-                start.ArgumentList.Add("--edition");start.ArgumentList.Add(edition);
+                if(!auraSetup){
+                    if(edition is not ("launcher" or "messenger" or "complete")) throw new InvalidDataException();
+                    start.ArgumentList.Add("--edition");start.ArgumentList.Add(edition);
+                }
                 using var process=Process.Start(start)??throw new IOException("Не удалось открыть установщик.");
                 await process.WaitForExitAsync();
                 var result=Find(app.Id);
-                return result?.Edition==edition && result.Version==pkg.Version.ToNormalizedString() ? "Установка завершена" :
+                return result!=null && (auraSetup || result.Edition==edition) && result.Version==pkg.Version.ToNormalizedString() ? "Установка завершена" :
                     "Установщик закрыт. Проверьте выбранную версию.";
             }
             if(app.Id=="im"){ await Task.Run(()=>Unpack(archive,stage),cancel); File.Delete(archive); }

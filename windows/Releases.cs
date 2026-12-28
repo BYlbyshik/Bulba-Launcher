@@ -24,6 +24,7 @@ sealed record AppInfo(string Id,string Repo,string Name,string Description,strin
 
 sealed record Package(string Name,string Tag,SemanticVersion Version,long Bytes,string Hash,Uri Link,string Notes,bool Preview)
 {
+    internal Package? AuraInstaller { get; init; }
     public override string ToString() => Version.ToNormalizedString()+(Preview && !Version.IsPrerelease ? " · Preview" : "");
 }
 
@@ -34,7 +35,7 @@ static class Releases
     {
         var client=new HttpClient(new HttpClientHandler {AllowAutoRedirect=false,UseCookies=false,AutomaticDecompression=DecompressionMethods.GZip})
             { Timeout=TimeSpan.FromSeconds(30), MaxResponseContentBufferSize=5*1024*1024 };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Bulba-Launcher/1.0.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Bulba-Launcher/1.0.1");
         return client;
     }
     static bool Match(string file,string pattern)
@@ -57,19 +58,22 @@ static class Releases
             if(app.Id=="orbit" && version < new SemanticVersion(3,0,14)) continue;
             preview|=version.IsPrerelease;
             if(preview && !app.Preview && !allowTests) continue;
+            Package? portable=null, installer=null;
             foreach(var asset in release.GetProperty("assets").EnumerateArray())
             {
                 string name=asset.GetProperty("name").GetString()!;
-                if(!Match(name,app.Windows!) || !Regex.IsMatch(name,@"^[A-Za-z0-9_.+-]{1,140}$")) continue;
+                bool full=app.Id=="aura" && name=="AURA-"+version.ToNormalizedString()+"-Windows-x64-Setup.exe";
+                if((!full && !Match(name,app.Windows!.Replace("*",version.ToNormalizedString()))) || !Regex.IsMatch(name,@"^[A-Za-z0-9_.+-]{1,140}$")) continue;
                 long bytes=asset.GetProperty("size").GetInt64();
                 if(bytes is <= 0 or > 1073741824 || !asset.TryGetProperty("digest",out var digest) ||
                     digest.GetString() is not string hash || !Regex.IsMatch(hash,"^sha256:[0-9a-fA-F]{64}$")) continue;
                 string url=asset.GetProperty("browser_download_url").GetString()!;
                 if(url!=app.Releases+"/download/"+tag+"/"+name) continue;
                 var notes=release.TryGetProperty("body",out var raw)? raw.GetString()??"" : "";
-                packages.Add(new(name,tag,version,bytes,hash[7..],new Uri(url),notes[..Math.Min(notes.Length,5000)],preview));
-                break;
+                var package=new Package(name,tag,version,bytes,hash[7..],new Uri(url),notes[..Math.Min(notes.Length,5000)],preview);
+                if(full)installer=package;else portable=package;
             }
+            if(portable!=null)packages.Add(portable with {AuraInstaller=installer});
         }
         return packages.OrderByDescending(x=>x.Version).ToArray();
     }

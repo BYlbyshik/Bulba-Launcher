@@ -42,7 +42,7 @@ Copy-Item -LiteralPath "$PSScriptRoot/res" -Destination "$work/res" -Recurse
 Copy-Item -LiteralPath "$PSScriptRoot/AndroidManifest.xml" -Destination "$work/AndroidManifest.xml"
 Invoke-BulbaBuildTool "$tools/aapt2.exe" @('compile','--dir',"$work/res",'-o',"$work/res.zip")
 Invoke-BulbaBuildTool "$tools/aapt2.exe" @('link','-I',$android,"$work/res.zip",'-A',"$work/assets",'--manifest',"$work/AndroidManifest.xml",
-    '--min-sdk-version','26','--target-sdk-version','35','--version-code','10000','--version-name','1.0.0','-o',"$work/unsigned.apk")
+    '--min-sdk-version','26','--target-sdk-version','35','--version-code','10001','--version-name','1.0.1','-o',"$work/unsigned.apk")
 Invoke-BulbaBuildTool 'jar' @('uf',"$work/unsigned.apk",'-C',"$work/dex",'classes.dex')
 Invoke-BulbaBuildTool "$tools/zipalign.exe" @('-f','-P','16','4',"$work/unsigned.apk","$work/aligned.apk")
 if($Release){

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Input;
 using Microsoft.Win32;
 using System.IO;
@@ -21,12 +22,12 @@ sealed partial class StoreWindow
     void Banner()
     {
         var grid=new Grid{Height=narrow?195:218,ClipToBounds=true};
-        var mist=new LinearGradientBrush(Colors.Transparent,Colors.White,0);mist.GradientStops.Add(new GradientStop(Colors.White,.24));
+        var mist=new LinearGradientBrush(Colors.Transparent,Colors.White,0);mist.GradientStops.Add(new GradientStop(Colors.White,.18));
         grid.Children.Add(new Image{Source=Landscape,OpacityMask=mist,HorizontalAlignment=HorizontalAlignment.Right,
             VerticalAlignment=VerticalAlignment.Bottom,Height=narrow?179:218});
         var fade=new LinearGradientBrush{StartPoint=new(0,0),EndPoint=new(1,0)};
-        fade.GradientStops.Add(new(Color("354629"),0));fade.GradientStops.Add(new(Color("354629"),narrow?.44:.42));
-        fade.GradientStops.Add(new(Color("00354629"),narrow?.66:.74));
+        fade.GradientStops.Add(new(Color("354629"),0));fade.GradientStops.Add(new(Color("354629"),narrow?.38:.40));
+        fade.GradientStops.Add(new(Color("00354629"),narrow?.59:.63));
         grid.Children.Add(new Border{Background=fade});
         var stack=new StackPanel{Margin=new Thickness(narrow?21:30,0,0,0),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Left};
         stack.Children.Add(Text("BYLBYSHIK    /    WINDOWS",11,"D6E99F",true));
@@ -35,8 +36,27 @@ sealed partial class StoreWindow
         stack.Children.Add(Text($"{apps.Length-1} приложений    ·    Установлено {count}",14,"D1DABD"));
         var b=Btn("Выбрать версию Orbit   →",()=>OpenDetails("orbit"),true);b.Margin=new Thickness(0,19,0,0);
         b.HorizontalAlignment=HorizontalAlignment.Left;b.Padding=Pad(18,10);stack.Children.Add(b);
+        var touch=new Border{Background=Brushes.Transparent,HorizontalAlignment=HorizontalAlignment.Right,
+            Width=narrow?198:284,Cursor=Cursors.Hand,ToolTip="Погладить котёнка"};
+        var heart=new Image{Source=PopHeart,IsHitTestVisible=false,Width=36,Height=36,VerticalAlignment=VerticalAlignment.Center,
+            Margin=new Thickness(0,0,narrow?156:196,0),Opacity=0};
+        var lift=new TranslateTransform();
+        heart.RenderTransform=lift;touch.Child=heart;
+        touch.MouseLeftButtonDown+=(_,e)=>{
+            e.Handled=true;
+            if(!SystemParameters.ClientAreaAnimation)return;
+            var duration=TimeSpan.FromMilliseconds(790);
+            lift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(28,-74,duration){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}});
+            var beat=new DoubleAnimationUsingKeyFrames{Duration=duration,FillBehavior=FillBehavior.Stop};
+            beat.KeyFrames.Add(new LinearDoubleKeyFrame(0,TimeSpan.Zero));
+            beat.KeyFrames.Add(new LinearDoubleKeyFrame(1,TimeSpan.FromMilliseconds(140)));
+            beat.KeyFrames.Add(new LinearDoubleKeyFrame(1,TimeSpan.FromMilliseconds(480)));
+            beat.KeyFrames.Add(new LinearDoubleKeyFrame(0,duration));
+            heart.BeginAnimation(OpacityProperty,beat);
+        };
+        grid.Children.Add(touch);
         grid.Children.Add(stack);
-        var wrapper=Box(grid,"354629",24);wrapper.Background=Blend("354629","647941",9);
+        var wrapper=Box(grid,"354629",24);wrapper.Background=Blend("354629","996737",12);
         wrapper.SizeChanged+=(_,e)=>wrapper.Clip=new RectangleGeometry(new Rect(e.NewSize),24,24);
         body.Children.Add(wrapper);
     }
@@ -67,7 +87,8 @@ sealed partial class StoreWindow
         if(rows.Length==0){
             string info=tab switch{0=>"Ничего не найдено",1=>"Здесь появятся установленные приложения",2=>fetching?"Проверяем GitHub…":
                 errors.Count>0?"Не все приложения удалось проверить":"Все приложения обновлены",_=>"Пока нет загрузок"};
-            var empty=Text(info,18,Dim,true);empty.Margin=new Thickness(0,38,0,26);empty.HorizontalAlignment=HorizontalAlignment.Center;body.Children.Add(empty);
+            body.Children.Add(new Image{Source=Purr,Width=190,Height=142,Margin=new Thickness(0,30,0,0)});
+            var empty=Text(info,18,Dim,true);empty.Margin=new Thickness(0,16,0,26);empty.HorizontalAlignment=HorizontalAlignment.Center;body.Children.Add(empty);
             return;
         }
         var grid=new Grid{Margin=new Thickness(-6,-6,-6,16)};
@@ -157,6 +178,12 @@ sealed partial class StoreWindow
             var help=Copy("Папку и ярлыки выберите в установщике Orbit. При смене редакции профиль сохраняется.",13);
             help.Margin=new Thickness(0,11,0,0);group.Children.Add(help);
         }else if(a.Id=="disk")group.Children.Add(Copy("Для запуска требуется .NET 8 Desktop Runtime x64.",13,Gold));
+        if(a.Id is "im" or "aura"){
+            var note=Copy(a.Id=="im"
+                ?"Откройте ImLauncher после установки. В виджете Orbit можно будет выбрать сборку и сервер."
+                :"Для запуска из музыкального виджета Orbit выберите полную установку AURA. Портативную версию можно открыть вручную.",13);
+            note.Margin=new Thickness(0,14,0,0);group.Children.Add(note);
+        }
         if(busy)Progress(a,group);
         var controls=new WrapPanel{Margin=new Thickness(-3,15,0,0)};
         void Action(string title,Action click,bool primary=false){
@@ -170,7 +197,11 @@ sealed partial class StoreWindow
             }
             var choice=Btn(selected.ToString()+"  ▾",()=>versions.IsOpen=true,false,"Доступные версии");
             choice.Margin=new Thickness(3);versions.PlacementTarget=choice;controls.Children.Add(choice);
-            if(a.Id!="orbit" && a.Id!="bulba" && here!=null && !here.Managed)
+            if(a.Id=="aura" && selected.AuraInstaller is {} setup && here?.Managed!=true){
+                Action("Полная установка  ·  "+SizeLabel(setup.Bytes),()=>Start(a,setup,""),true);
+                if(here==null)Action("Портативная  ·  "+SizeLabel(selected.Bytes),()=>Start(a,selected!,""));
+            }
+            else if(a.Id!="orbit" && a.Id!="bulba" && here!=null && !here.Managed)
                 Action("Открыть релизы",()=>Web(a),true);
             else if(a.Id!="bulba" || Library.Update(selected,here))
                 Action((a.Id=="orbit"?"Продолжить":here==null?"Установить":Library.Update(selected,here)?"Обновить":"Установить заново")+"  ·  "+SizeLabel(selected.Bytes),

@@ -81,7 +81,7 @@ final class Catalog {
     private static HttpsURLConnection connect(URL url) throws IOException {
         HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
         c.setInstanceFollowRedirects(false);
-        c.setRequestProperty("User-Agent","Bulba-Launcher/1.0 Android");
+        c.setRequestProperty("User-Agent","Bulba-Launcher/1.0.1 Android");
         c.setRequestProperty("Accept-Encoding","identity");
         c.setConnectTimeout(12000);
         c.setReadTimeout(25000);

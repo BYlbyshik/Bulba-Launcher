@@ -11,7 +11,9 @@ public final class ReleaseChecks {
     public static void main(String[] args) throws Exception {
         check(get("AURA","AURA-*-Android.apk","AURA-0.3.11-Android.apk","v0.3.11",false)!=null);
         check(get("SIGIL","SIGIL-*.apk","SIGIL-1.0.1.apk","v1.0.1",false)!=null);
-        check(get("Bulba-Launcher","Bulba-Launcher.apk","Bulba-Launcher.apk","v1.0.0",false)!=null);
+        Release next=get("Bulba-Launcher","Bulba-Launcher.apk","Bulba-Launcher.apk","v1.0.1",false);
+        check(next!=null && Release.compare(next.version,"1.0.0")>0);
+        check(Release.compare(next.version,"1.0.1")==0);
         check(get("orbit-launcher","Orbit-Mobile.apk","Orbit-Mobile.apk","v3.0.3",false)!=null);
         for(String p:new String[]{"Mobile","Assistant","Messenger"})
             check(get("orbit-launcher","Orbit-"+p+"-*.apk","Orbit-"+p+"-3.0.14-Preview.1.apk","android-3.0.14-preview.1",true)!=null);

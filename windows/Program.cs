@@ -26,7 +26,8 @@ static class Program
                     foreach(var a in items){
                         var files=Task.Run(()=>Releases.List(a,false,default)).GetAwaiter().GetResult();
                         if(files.Length==0 && a.Id!="bulba")throw new Exception(a.Name+" no packages");
-                        Pass(a.Id+" "+files.FirstOrDefault()?.Name);
+                        if(a.Id=="aura" && files.FirstOrDefault()?.AuraInstaller==null)throw new Exception("AURA full setup missing");
+                        Pass(a.Id+" "+files.FirstOrDefault()?.Name+" "+files.FirstOrDefault()?.AuraInstaller?.Name);
                     }
                     return 0;
                 }
@@ -34,16 +35,18 @@ static class Program
                     Library.Isolate();
                     Task.Run(async()=>{
                         var lib=new Library{Folder=Path.Combine(Library.Root,"Apps")};
-                        var app=AppInfo.Read().Single(a=>a.Id=="disk");
+                        foreach(var app in AppInfo.Read().Where(a=>a.Id is "disk" or "im")){
+
                         var releases=await Releases.List(app,false,default);
                         var copy=releases[0];
                         await lib.Install(app,copy,"",new Progress<long>(),default);
                         var opened=Library.Open();
                         var installed=opened.Find(app.Id)??throw new Exception("Detection");
-                        string shortcut=Path.Combine(Library.Root,"DiskScope.lnk");
+                        string shortcut=Path.Combine(Library.Root,app.Name+".lnk");
                         if(!Library.Owned(app.Id,installed.Path) || !File.Exists(shortcut) || installed.Version!=copy.Version.ToNormalizedString())
                             throw new Exception("Installed file, version or shortcut");
-                        Pass("Real public package downloaded and verified, installed to isolated directory, shortcut created, library reloaded. No installed executable launched.");
+                        Pass(app.Name+" downloaded, verified, deployed to isolated folder, shortcut created, library reloaded. Installed executable not launched.");
+                        }
                     }).GetAwaiter().GetResult();
                     return 0;
                 }
@@ -101,8 +104,8 @@ sealed partial class StoreWindow
     internal void Screens(Action<string> pass)
     {
         foreach(var a in apps){
-            string tag=a.Id switch{"orbit"=>"3.0.14","im"=>"0.2.0-beta.23","boxes"=>"1.4.0","disk"=>"1.3.0","aura"=>"0.3.11",_=>"1.0.0"};
-            int size=a.Id switch{"orbit"=>95300000,"im"=>42167232,"boxes"=>74558363,"disk"=>348825,"aura"=>110987259,_=>66000000};
+            string tag=a.Id switch{"orbit"=>"3.0.14","im"=>"0.2.0-beta.23","boxes"=>"1.4.0","disk"=>"1.3.0","aura"=>"0.3.11",_=>"1.0.1"};
+            int size=a.Id switch{"orbit"=>95300000,"im"=>42167232,"boxes"=>74558363,"disk"=>348825,"aura"=>110987259,_=>74500000};
             releases[a.Id]=[new(a.Name,"v"+tag,SemanticVersion.Parse(tag),size,"",new Uri(a.Releases),"",a.Preview)];
         }
         void Capture(string name,int w,int h){
@@ -120,11 +123,12 @@ sealed partial class StoreWindow
             using var output=File.Create(name+".png");png.Save(output);
             pass(name);
         }
-        installed["bulba"]=new("Bulba-Launcher.exe","1.0.0",false);
+        installed["bulba"]=new("Bulba-Launcher.exe","1.0.1",false);
         ShowTab(0);Capture("catalog",1160,785);
         OpenDetails("orbit");Capture("editions",1160,730);
         Width=736;ShowTab(0);Capture("compact",736,720);
         ShowTab(4);Capture("settings",736,620);
+        ShowTab(3);Capture("rest",736,620);
     }
     static Brush InkBg()=>Art.Ink(Bg);
 }

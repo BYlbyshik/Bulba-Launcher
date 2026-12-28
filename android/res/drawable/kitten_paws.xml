@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp" android:height="218dp" android:viewportWidth="320" android:viewportHeight="218">
+    <!-- Paws wrap around the right edge of Bulba or the ball of yarn. -->
+    <path android:strokeColor="#532A20" android:strokeWidth="4.4" android:strokeLineCap="round" android:fillColor="#FFF1CE"
+        android:pathData="M201,143 C194,142 186,136 176,138 C159,138 156,153 164,160 Q176,166 197,158"/>
+    <path android:strokeColor="#C47246" android:strokeWidth="2.8" android:strokeLineCap="round" android:pathData="M161,151Q165,148 171,149 M166,160Q168,156 174,155"/>
+    <path android:strokeColor="#532A20" android:strokeWidth="4.5" android:strokeLineJoin="round" android:fillColor="#FFF1CE"
+        android:pathData="M190,196 C178,195 171,188 179,178 Q191,168 203,178 C214,189 205,197 190,196Z"/>
+    <path android:strokeColor="#C47246" android:strokeWidth="2.8" android:strokeLineCap="round" android:pathData="M184,194Q182,189 185,186 M192,195Q190,190 193,187"/>
+</vector>

@@ -53,6 +53,13 @@ if(!(Read-BulbaScreen).SelectSingleNode("//node[@text='Источник']")){thr
 Save-BulbaScreen 'aura'
 Open-BulbaPage 'Назад'
 Open-BulbaPage 'Установлено'
-if(!(Read-BulbaScreen).SelectSingleNode("//node[starts-with(@text,'Установлено') and contains(@text,'1.0.0')]")){throw 'Missing installed version'}
+if(!(Read-BulbaScreen).SelectSingleNode("//node[starts-with(@text,'Установлено') and contains(@text,'1.0.1')]")){throw 'Missing installed version'}
 Save-BulbaScreen 'installed'
-'PASS Android catalog, editions, app details and installed versions'
+Open-BulbaPage 'О Бульбе'
+if(!(Read-BulbaScreen).SelectSingleNode("//node[@text='Bulba-Launcher']")){throw 'Missing Bulba details'}
+Save-BulbaScreen 'bulba'
+Open-BulbaPage 'Назад'
+Open-BulbaPage 'Обновления'
+if(!(Read-BulbaScreen).SelectSingleNode("//node[@text='Обновления']")){throw 'Missing updates page'}
+Save-BulbaScreen 'updates'
+'PASS Android catalog, editions, app details, installed versions and mascot screens'

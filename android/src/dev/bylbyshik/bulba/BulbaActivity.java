@@ -39,7 +39,8 @@ public final class BulbaActivity extends Activity {
     private LinearLayout body,top,bottom;
     private String detail;
     private int page, savedY, width;
-    private boolean refreshing;
+    private boolean refreshing, revealKitten;
+    private Bitmap friends;
     private App awaitingPermission;
     private int generation;
 
@@ -193,9 +194,12 @@ public final class BulbaActivity extends Activity {
         FrameLayout panel=new FrameLayout(this);rounded(panel,radius);
         panel.addView(new Art(this,kind,banner),new FrameLayout.LayoutParams(MATCH,MATCH));
         if("bulba".equals(kind)){
-            ImageView icon=logo(100);
-            icon.setScaleX(1.33f);icon.setScaleY(1.33f);
-            panel.addView(icon,new FrameLayout.LayoutParams(MATCH,MATCH,Gravity.CENTER));
+            if(friends==null){
+                BitmapFactory.Options options=new BitmapFactory.Options();
+                options.inSampleSize=getResources().getDisplayMetrics().density>3f?1:2;
+                friends=BitmapFactory.decodeResource(getResources(),getResources().getIdentifier("friends","drawable",getPackageName()),options);
+            }
+            panel.addView(new FriendsCover(this,friends,"bulba".equals(detail)),new FrameLayout.LayoutParams(MATCH,MATCH,Gravity.CENTER));
         }
         return panel;
     }
@@ -203,6 +207,7 @@ public final class BulbaActivity extends Activity {
     private void draw(boolean animate){
         if(body==null)return;
         int pass=++generation, y=animate?0:scroll.getScrollY();
+        revealKitten=animate;
         width=getResources().getConfiguration().screenWidthDp;
         int edge=(width>=880?(width-844)/2:width<360?13:19);
         body.removeAllViews();top.removeAllViews();bottom.removeAllViews();progressButtons.clear();
@@ -324,6 +329,7 @@ public final class BulbaActivity extends Activity {
         LinearLayout head=row();head.addView(text(a.name,17,INK,true),flex());head.addView(text("›",18,SUB,false));
         caption.addView(head);
         String category="aura".equals(a.id)?"Музыка":"sigil".equals(a.id)?"Узоры и коды":"boxes".equals(a.id)?"Учёт вещей":"Каталог";
+        if("bulba".equals(a.id) && a.installed())category+="  ·  "+a.installed;
         caption.addView(text(category,12.5f,SUB,false),fit(3));tile.addView(caption);
         return tile;
     }
@@ -331,7 +337,9 @@ public final class BulbaActivity extends Activity {
     private void downloads(){
         body.addView(text("Загрузки",25,INK,true),fit(2));
         if(jobs.isEmpty() && ready.isEmpty() && downloadErrors.isEmpty()){
-            body.addView(text("Все загрузки завершены.",15,SUB,false),fit(14));
+            body.addView(new KittenScene(this,revealKitten),new LinearLayout.LayoutParams(MATCH,dp(145)));
+            TextView done=text("Все загрузки завершены",18,INK,true);
+            done.setGravity(Gravity.CENTER);body.addView(done,fit(14));
             body.addView(button("В каталог",SURFACE,HONEY,()->navigate(0)),fit(16));
             return;
         }
@@ -367,7 +375,8 @@ public final class BulbaActivity extends Activity {
         if(count==0){
             LinearLayout panel=column();panel.setGravity(Gravity.CENTER_HORIZONTAL);
             panel.setPadding(dp(18),dp(17),dp(18),dp(26));panel.setBackground(shape(CARD,25));
-            panel.addView(logo(131));
+            panel.addView(new KittenScene(this,revealKitten),new LinearLayout.LayoutParams(MATCH,dp(134)));
+            gap(panel,13);
             String title=page==1?"Нет приложений":refreshing?"Проверяем выпуски…":errors!=0?"Проверка не завершена":"Обновлений нет";
             TextView row=text(title,19,INK,true);row.setGravity(Gravity.CENTER);panel.addView(row);
             TextView detail=text(page==1?"Здесь появятся приложения из каталога.":refreshing?"Запрашиваем выпуски на GitHub.":errors!=0?
@@ -407,7 +416,7 @@ public final class BulbaActivity extends Activity {
     }
 
     private void detail(App a) {
-        body.addView(cover(a.id,25,false),new LinearLayout.LayoutParams(MATCH,dp(169)));
+        body.addView(cover(a.id,25,false),new LinearLayout.LayoutParams(MATCH,dp("bulba".equals(a.id)?207:169)));
         LinearLayout title=row();title.addView(text(a.name,25,INK,true));
         if(a.preview){gap(title,9);title.addView(label("Preview",0xFFE4CCFF,0xFF423355));}
         body.addView(title,fit(20));
