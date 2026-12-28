@@ -159,37 +159,6 @@ static class Art
             d.Pop();d.Pop();
         }
     });
-    static readonly Dictionary<string,DrawingImage> icons=new();
-    internal static ImageSource Icon(string id)
-    {
-        if(id=="bulba")return Mascot;
-        if(icons.TryGetValue(id,out var icon))return icon;
-        return icons[id]=Picture(84,84,d=>{
-            var (a,b)=id switch {"orbit"=>("B393FF","5843C5"),"aura"=>("543E86","191730"),"disk"=>("60E4D5","11649D"),"boxes"=>("FFCE71","DE653D"),"sigil"=>("9763C8","8C3A78"),_=>("80ECA1","138960")};
-            d.DrawRoundedRectangle(Blend(a,b),Edge("19FFFFFF",1),new Rect(1,1,82,82),24,24);
-            var pen=Edge("FFFFFF",4.4);
-            switch(id)
-            {
-                case "orbit":
-                    d.PushTransform(new RotateTransform(-30,42,42));
-                    d.DrawEllipse(Ink("FFFFFF"),null,new Point(42,42),18,18);
-                    d.DrawEllipse(null,Edge("8770E0",6),new(42,38),29,11);
-                    d.DrawEllipse(null,Edge("FFFFFF",2.5),new(42,42),33,11);
-                    Disk(d,70,37,4,4,"FFFFFF");d.Pop();break;
-                case "aura":
-                    Shape(d,"M18 61 C26 44 27 19 42 19 C57 19 59 47 66 61 M20 51 Q40 64 65 40",null,
-                        new Pen(Blend("84FAFF","FF9BCD"),6){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round});break;
-                case "disk":
-                    d.DrawEllipse(null,Edge("76FFFFFF",10),new(42,42),23,23);
-                    Shape(d,"M42 19 A23 23 0 1 1 19 42",null,Edge("FFFFFF",10));Disk(d,42,42,6,6,"FFFFFF");break;
-                case "boxes":
-                    Shape(d,"M17 29 L42 16 67 29 67 55 42 69 17 55Z M17 29 L42 43 67 29 M42 43 V69 M30 23 L55 36 V45",null,pen);break;
-                default:
-                    Shape(d,"M16 57V28L27 22L42 31L57 22L68 28V57L57 64V37L42 46L27 37V64Z",Ink("FFFFFF"));
-                    Shape(d,"M36 50L42 54L48 50V59L42 63L36 59Z",Ink("BCFFD0"));break;
-            }
-        });
-    }
     internal static void WriteIcon(string file)
     {
         int[] sizes=[16,20,24,32,40,48,64,96,128,256];

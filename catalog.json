@@ -24,6 +24,14 @@
       "windows": "ImLauncher-*-Windows-x64.zip"
     },
     {
+      "id": "noxis",
+      "repo": "NOXIS",
+      "name": "NOXIS",
+      "description": "Рабочее пространство для файлов, переписки и обмена между устройствами.",
+      "windows": "NOXIS-*-{build}-Setup.exe",
+      "android": "NOXIS-*-android-arm64-debug.apk"
+    },
+    {
       "id": "boxes",
       "repo": "box-inventory",
       "name": "Коробки",

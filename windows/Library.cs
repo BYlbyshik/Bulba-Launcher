@@ -55,12 +55,25 @@ sealed class Library
     internal static string Exe(string id) => id switch
     {
         "aura"=>"AURA.exe","im"=>"ImLauncher.exe","disk"=>"DiskScope.exe","boxes"=>"BoxInventory-Windows.exe",
-        "bulba"=>"Bulba-Launcher.exe","orbit"=>"Orbit.exe",_=>throw new ArgumentException()
+        "bulba"=>"Bulba-Launcher.exe","orbit"=>"Orbit.exe","noxis"=>"NOXIS.exe",_=>throw new ArgumentException()
     };
     internal Installed? Find(string id)
     {
         const string keyPath=@"Software\Microsoft\Windows\CurrentVersion\Uninstall";
-        if(id=="bulba") return new(Environment.ProcessPath!,Version(Environment.ProcessPath!,"1.0.1"),false);
+        if(id=="bulba") return new(Environment.ProcessPath!,Version(Environment.ProcessPath!,"1.0.2"),false);
+        if(id=="noxis"){
+            if(testing)return null;
+            using var k=Registry.CurrentUser.OpenSubKey(keyPath+@"\NOXIS_is1");
+            using var path=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\NOXIS.exe");
+            string? version=k?.GetValue("DisplayVersion") as string;
+            string directory=k?.GetValue("InstallLocation") as string ?? Path.Combine(Local,"Programs","NOXIS");
+            foreach(string? file in new[]{path?.GetValue("") as string,Path.Combine(directory,"NOXIS.exe")}){
+                if(!string.IsNullOrEmpty(file) && Path.IsPathFullyQualified(file) &&
+                    Path.GetFileName(file).Equals(Exe(id),StringComparison.OrdinalIgnoreCase) && File.Exists(file))
+                    return new(file,version??Version(file,""),false);
+            }
+            return null;
+        }
         if(id=="orbit")
         {
             using var k=Registry.CurrentUser.OpenSubKey(keyPath+@"\OrbitLauncher");
@@ -197,7 +210,8 @@ sealed class Library
     internal async Task<string> Install(AppInfo app,Package pkg,string edition,IProgress<long> progress,CancellationToken cancel)
     {
         bool auraSetup=app.Id=="aura" && pkg.Name.EndsWith("-Windows-x64-Setup.exe",StringComparison.Ordinal);
-        bool setup=app.Id=="orbit" || auraSetup;
+        if(app.AndroidOnly)throw new InvalidOperationException("Приложение доступно только на Android.");
+        bool setup=app.Id is "orbit" or "noxis" || auraSetup;
         bool self=app.Id=="bulba";
         var before=Find(app.Id);
         if(before!=null && !setup && !self && !before.Managed)
@@ -217,14 +231,14 @@ sealed class Library
             if(setup)
             {
                 var start=new ProcessStartInfo(archive){UseShellExecute=true,WorkingDirectory=stage};
-                if(!auraSetup){
+                if(app.Id=="orbit"){
                     if(edition is not ("launcher" or "messenger" or "complete")) throw new InvalidDataException();
                     start.ArgumentList.Add("--edition");start.ArgumentList.Add(edition);
                 }
                 using var process=Process.Start(start)??throw new IOException("Не удалось открыть установщик.");
                 await process.WaitForExitAsync();
                 var result=Find(app.Id);
-                return result!=null && (auraSetup || result.Edition==edition) && result.Version==pkg.Version.ToNormalizedString() ? "Установка завершена" :
+                return result!=null && (app.Id!="orbit" || result.Edition==edition) && result.Version==pkg.Version.ToNormalizedString() ? "Установка завершена" :
                     "Установщик закрыт. Проверьте выбранную версию.";
             }
             if(app.Id=="im"){ await Task.Run(()=>Unpack(archive,stage),cancel); File.Delete(archive); }

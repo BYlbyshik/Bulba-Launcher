@@ -77,8 +77,23 @@ sealed partial class StoreWindow:Window
     }
     static TextBlock Glyph(string glyph,double size=17,string ink=Dim)
     {var t=Text(glyph,size,ink);t.FontFamily=new("Segoe Fluent Icons, Segoe MDL2 Assets");return t;}
-    static Image Logo(string id,int size)=>new(){Source=IconArt(id),Width=size,Height=size,VerticalAlignment=VerticalAlignment.Center};
-    static ImageSource IconArt(string id)=>Art.Icon(id);
+    readonly AppIcons icons=new();
+    Image Logo(string id,int size,string? requestedEdition=null)
+    {
+        string key=AppIcons.Key(id,requestedEdition??installed.GetValueOrDefault(id)?.Edition);
+        var image=new Image{Width=size,Height=size,VerticalAlignment=VerticalAlignment.Center,SnapsToDevicePixels=true,
+            Source=id=="bulba"?Mascot:icons.Bundled(key)};
+        if(id=="noxis")image.Clip=new RectangleGeometry(new Rect(0,0,size,size),size*.21,size*.21);
+        RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.HighQuality);
+        if(icons.InstalledIcon(key) is {} source) _=UseLocalIcon(image,source);
+        return image;
+    }
+    static async Task UseLocalIcon(Image image,Task<System.Windows.Media.Imaging.BitmapSource?> source)
+    {
+        // Each render owns its own Image, so an old result cannot replace
+        // another edition's icon after a user changes tabs or selection.
+        if(await source is {} icon)image.Source=icon;
+    }
     static Border Box(UIElement child,string background,double radius=18,Thickness? padding=null) => new(){
         Child=child,Padding=padding??default,Background=Ink(background),CornerRadius=new(radius)};
     static Button Btn(object content,Action click,bool primary=false,string? hint=null)
@@ -217,18 +232,21 @@ sealed partial class StoreWindow:Window
     }
     Package? Latest(AppInfo app)=>releases.GetValueOrDefault(app.Id)?.FirstOrDefault();
     Installed? Here(AppInfo app)=>installed.GetValueOrDefault(app.Id);
-    void Scan(){
-        foreach(var app in apps)
+    void Scan(bool refreshIcons=false){
+        foreach(var app in apps){
+            if(app.AndroidOnly)continue;
             try {installed[app.Id]=library.Find(app.Id);}
-            catch(Exception e){errors[app.Id]=e.Message;}
+            catch(Exception e){installed.Remove(app.Id);errors[app.Id]=e.Message;}
+            icons.Update(app.Id,Here(app),refreshIcons);
+        }
     }
     async Task Refresh()
     {
         if(fetching || demo)return;
         fetching=true;sync.IsEnabled=false;
-        Scan();Render();
+        Scan(refreshIcons:true);Render();
         try{
-            await Task.WhenAll(apps.Select(async a=>{
+            await Task.WhenAll(apps.Where(a=>!a.AndroidOnly).Select(async a=>{
                 try{
                     var result=await Releases.List(a,library.Preview,lifetime.Token);
                     if(result.Length>0)releases[a.Id]=result;

@@ -3,6 +3,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <queries>
         <package android:name="app.aura.music"/>
+        <package android:name="com.kgstudio.noxis"/>
         <package android:name="dev.sigil.android"/>
         <package android:name="inventory.boxes"/>
         <package android:name="dev.orbit.launcher.mobile"/>

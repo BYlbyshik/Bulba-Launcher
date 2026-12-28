@@ -93,8 +93,9 @@ public final class BulbaActivity extends Activity {
         boolean changed=false;
         for(App a:apps) {
             String previous=a.installed;
+            long previousUpdate=a.installedAt;
             a.inspect(getPackageManager());
-            if(!Objects.equals(a.installed,previous)){ready.remove(a);changed=true;}
+            if(a.installedAt!=previousUpdate || !Objects.equals(a.installed,previous)){ready.remove(a);changed=true;}
         }
         if(changed)draw(false);
         if(awaitingPermission!=null){
@@ -118,6 +119,7 @@ public final class BulbaActivity extends Activity {
         refreshing=true;
         Map<String,List<App>> groups=new LinkedHashMap<>();
         for(App a:apps){
+            if(a.windowsOnly())continue;
             a.checking=true;
             groups.computeIfAbsent(a.repo,k->new ArrayList<>()).add(a);
         }
@@ -185,6 +187,29 @@ public final class BulbaActivity extends Activity {
         logo.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));
         return logo;
     }
+    private ImageView appIcon(App a,int size){
+        ImageView icon=new ImageView(this);
+        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        icon.setBackground(shape(Color.TRANSPARENT,size*.22f));
+        icon.setClipToOutline(true);
+        Drawable installed=null;
+        if(a.installed()){
+            try{installed=getPackageManager().getApplicationIcon(a.packageId);}
+            catch(PackageManager.NameNotFoundException|RuntimeException ignored){
+                // Package removal or replacement can race the current screen.
+            }
+        }
+        if(installed!=null)icon.setImageDrawable(installed);
+        else{
+            // The tagged stable and complete Orbit icons are byte-for-byte identical.
+            String resource="app_"+("stable".equals(a.id)?"complete":a.id);
+            icon.setImageResource(getResources().getIdentifier(resource,"drawable",getPackageName()));
+        }
+        icon.setContentDescription("Значок "+a.name+(installed!=null?" с устройства":" из каталога"));
+        return icon;
+    }
+
     private TextView symbol(String icon,String name,Runnable task){
         TextView t=text(icon,23,INK,false);t.setContentDescription(name);t.setGravity(Gravity.CENTER);action(t,CARD,18,task);
         t.setLayoutParams(new LinearLayout.LayoutParams(dp(46),dp(46)));return t;
@@ -291,17 +316,26 @@ public final class BulbaActivity extends Activity {
         LinearLayout caption=column();caption.setPadding(dp(20),dp(19),dp(14),dp(19));
         caption.addView(label("НАБОР ПРИЛОЖЕНИЙ",0xFFE6DBFF,0x52241A46),new LinearLayout.LayoutParams(WRAP,WRAP));
         TextView title=text("Orbit",36,Color.WHITE,true);title.setLetterSpacing(-.04f);
-        caption.addView(title,fit(10));
+        LinearLayout brand=row();
+        brand.addView(appIcon(byId("complete"),44));gap(brand,9);brand.addView(title);
+        caption.addView(brand,fit(10));
         TextView line=text("Связь с ПК и друзьями",14,0xFFF4EDFF,false);
-        caption.addView(line,new LinearLayout.LayoutParams(dp(Math.min(width-96,200)),WRAP));
+        LinearLayout.LayoutParams subtitle=new LinearLayout.LayoutParams(dp(Math.min(width-96,200)),WRAP);
+        subtitle.topMargin=dp(4);caption.addView(line,subtitle);
         TextView action=button("Выбрать версию   →",0xFFF7F2FF,0xFF2D2043,()->show("orbit"));
-        LinearLayout.LayoutParams buttonLP=new LinearLayout.LayoutParams(WRAP,WRAP);buttonLP.topMargin=dp(21);
+        LinearLayout.LayoutParams buttonLP=new LinearLayout.LayoutParams(WRAP,WRAP);buttonLP.topMargin=dp(17);
         caption.addView(action,buttonLP);
         hero.addView(caption,new FrameLayout.LayoutParams(MATCH,WRAP));
         hero.setOnClickListener(v->show("orbit"));hero.setFocusable(true);
         body.addView(hero,fit(0));
         TextView heading=text("Приложения",20,INK,true);heading.setLetterSpacing(-.018f);body.addView(heading,fit(22));
-        List<App> others=new ArrayList<>();for(App app:apps)if(!orbit(app))others.add(app);
+        List<App> others=new ArrayList<>(),desktop=new ArrayList<>();
+        App noxis=null;
+        for(App app:apps){
+            if(app.windowsOnly())desktop.add(app);
+            else if("noxis".equals(app.id))noxis=app;
+            else if(!orbit(app))others.add(app);
+        }
         int columns=width>=740?4:width>=340?2:1;
         if(getResources().getConfiguration().fontScale>=1.35f && width<520)columns=1;
         for(int start=0;start<others.size();start+=columns){
@@ -312,6 +346,43 @@ public final class BulbaActivity extends Activity {
                 else shelf.addView(new Space(this),flex());
             }
         }
+        if(noxis!=null)body.addView(noxisBanner(noxis),fit(12));
+        if(!desktop.isEmpty()){
+            body.addView(text("Для Windows",20,INK,true),fit(24));
+            body.addView(text("Эти приложения устанавливаются на компьютер.",14,SUB,false),fit(4));
+            for(App a:desktop)body.addView(windowsProject(a),fit(12));
+        }
+    }
+
+    private FrameLayout noxisBanner(App a){
+        FrameLayout panel=cover(a.id,21,true);
+        panel.setOnClickListener(v->show(a.id));panel.setFocusable(true);
+        LinearLayout caption=row();caption.setPadding(dp(13),dp(17),dp(15),dp(17));
+        caption.addView(appIcon(a,50));gap(caption,12);
+        LinearLayout words=column();
+        LinearLayout heading=row();heading.addView(text(a.name,18,Color.WHITE,true));gap(heading,9);
+        heading.addView(label("ARM64",0xFFE6DBFF,0xC7483E78));
+        words.addView(heading);
+        String note=a.hasUpdate()?"Обновить":a.installed()?status(a):"Файлы и переписка";
+        words.addView(text(note,13,a.hasUpdate()?HONEY:a.installed()?LEAF:0xFFE5E0F7,false),fit(5));
+        caption.addView(words,flex());
+        caption.addView(text("›",24,Color.WHITE,false));
+        panel.addView(caption,new FrameLayout.LayoutParams(MATCH,WRAP));
+        return panel;
+    }
+
+    private LinearLayout windowsProject(App a){
+        LinearLayout panel=column();
+        panel.setBackground(shape(CARD,20));panel.setPadding(dp(16),dp(15),dp(16),dp(14));
+        LinearLayout info=row();info.addView(appIcon(a,45));gap(info,13);
+        LinearLayout words=column();words.addView(text(a.name,17,INK,true));
+        words.addView(text(a.about,13.5f,SUB,false),fit(4));
+        info.addView(words,flex());panel.addView(info);
+        TextView project=button("Проект на GitHub  ↗",SURFACE,HONEY,
+            ()->open(new Intent(Intent.ACTION_VIEW,Uri.parse(a.site()))));
+        project.setContentDescription("Открыть "+a.name+" на GitHub");
+        panel.addView(project,fit(13));
+        return panel;
     }
 
     private LinearLayout tile(App a){
@@ -325,12 +396,16 @@ public final class BulbaActivity extends Activity {
             lp.setMargins(0,dp(8),dp(8),0);cover.addView(mark,lp);
         }
         tile.addView(cover,new LinearLayout.LayoutParams(MATCH,dp(100)));
-        LinearLayout caption=column();caption.setPadding(dp(13),dp(11),dp(11),dp(13));
-        LinearLayout head=row();head.addView(text(a.name,17,INK,true),flex());head.addView(text("›",18,SUB,false));
-        caption.addView(head);
+        LinearLayout caption=row();caption.setPadding(dp(11),dp(11),dp(11),dp(13));
+        if(!"bulba".equals(a.id)){
+            caption.addView(appIcon(a,width<380?34:39));gap(caption,width<380?7:9);
+        }
+        LinearLayout words=column();
+        words.addView(text(a.name,17,INK,true));
         String category="aura".equals(a.id)?"Музыка":"sigil".equals(a.id)?"Узоры и коды":"boxes".equals(a.id)?"Учёт вещей":"Каталог";
         if("bulba".equals(a.id) && a.installed())category+="  ·  "+a.installed;
-        caption.addView(text(category,12.5f,SUB,false),fit(3));tile.addView(caption);
+        words.addView(text(category,12.5f,SUB,false),fit(3));caption.addView(words,flex());
+        caption.addView(text("›",18,SUB,false));tile.addView(caption);
         return tile;
     }
 
@@ -356,14 +431,13 @@ public final class BulbaActivity extends Activity {
     }
 
     private void editions(){
-        body.addView(cover("complete",23,false),new LinearLayout.LayoutParams(MATCH,dp(146)));
-        body.addView(text("Выберите версию",23,INK,true),fit(19));
+        body.addView(cover("complete",23,false),new LinearLayout.LayoutParams(MATCH,dp(width<500?108:146)));
+        body.addView(text("Выберите версию",23,INK,true),fit(14));
         body.addView(text("Можно установить несколько приложений рядом. У каждого будет свой профиль.",14,SUB,false),fit(5));
         String[] channels={"complete","assistant","messenger","stable"};
         for(String id:channels){
             App a=byId(id);
-            if(!a.preview)body.addView(text("Стабильный канал",18,INK,true),fit(24));
-            body.addView(appRow(a,true),fit(12));
+            body.addView(appRow(a,true),fit(10));
         }
     }
     private void library(int updates,int errors){
@@ -400,14 +474,17 @@ public final class BulbaActivity extends Activity {
 
     private LinearLayout appRow(App a,boolean details){
         LinearLayout card=column();action(card,CARD,19,()->show(a.id));
-        card.setPadding(dp(15),dp(13),dp(14),dp(14));
+        card.setPadding(dp(15),dp(details?10:13),dp(14),dp(details?11:14));
         LinearLayout title=row();
-        if(!details){title.addView(cover(a.id,14,false),new LinearLayout.LayoutParams(dp(54),dp(54)));gap(title,12);}
+        if("bulba".equals(a.id))title.addView(cover(a.id,14,false),new LinearLayout.LayoutParams(dp(54),dp(54)));
+        else title.addView(appIcon(a,details?48:54));
+        gap(title,11);
         LinearLayout words=column();
         LinearLayout heading=row();TextView name=text(a.name,17,INK,true);
-        heading.addView(name);
-        if(a.preview){gap(heading,7);heading.addView(label("Preview",0xFFE4CCFF,0xFF423355));}
-        words.addView(heading);
+        heading.addView(name,flex());
+        if(a.preview)heading.addView(label("Preview",0xFFE4CCFF,0xFF423355));
+        else if("stable".equals(a.id))heading.addView(label("Стабильная",LEAF,0xFF363F2C));
+        words.addView(heading,fit(0));
         if(details)words.addView(text(a.about,13.5f,SUB,false),fit(5));
         TextView state=text(status(a),12.5f,a.hasUpdate()?HONEY:a.installed()?LEAF:SUB,true);
         words.addView(state,fit(7));title.addView(words,flex());
@@ -417,18 +494,22 @@ public final class BulbaActivity extends Activity {
 
     private void detail(App a) {
         body.addView(cover(a.id,25,false),new LinearLayout.LayoutParams(MATCH,dp("bulba".equals(a.id)?207:169)));
-        LinearLayout title=row();title.addView(text(a.name,25,INK,true));
-        if(a.preview){gap(title,9);title.addView(label("Preview",0xFFE4CCFF,0xFF423355));}
+        LinearLayout title=row();
+        if(!"bulba".equals(a.id)){title.addView(appIcon(a,50));gap(title,11);}
+        title.addView(text(a.name,25,INK,true),flex());
+        if(a.preview)title.addView(label("Preview",0xFFE4CCFF,0xFF423355));
         body.addView(title,fit(20));
         body.addView(text(a.about,15,SUB,false),fit(6));
         if(a.preview)body.addView(text("Предварительная версия. Устанавливается отдельно от стабильной.",13,HONEY,false),fit(9));
+        if("noxis".equals(a.id))body.addView(text("Тестовая сборка для Android · ARM64",13,HONEY,true),fit(10));
         if(jobs.containsKey(a)){
             TextView cancel=button(progressText(a),SURFACE,HONEY,()->cancel(a));
             progressButtons.put(a,cancel);body.addView(cancel,fit(21));
         }else if(ready.containsKey(a)){
             body.addView(button("Продолжить установку",HONEY,BASE,()->install(a)),fit(21));
-        }else if("boxes".equals(a.id) && Build.VERSION.SDK_INT<28){
-            body.addView(text("Для установки требуется Android 9 или новее.",15,HONEY,true),fit(20));
+        }else if(!a.supported()){
+            String notice="noxis".equals(a.id)?"Ваше устройство не поддерживает приложения ARM64.":"Для установки требуется Android 9 или новее.";
+            body.addView(text(notice,15,HONEY,true),fit(20));
         }else if(a.canInstall()){
             String caption=(a.hasUpdate()?"Обновить":"Скачать")+"   ·   "+size(a.release.bytes);
             body.addView(button(caption,HONEY,BASE,()->download(a)),fit(21));

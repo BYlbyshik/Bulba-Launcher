@@ -1,0 +1,3 @@
+# Preserve the release snapshots byte for byte, including their original line endings.
+res/drawable/app_*.xml -text
+res/drawable-nodpi/*.png binary

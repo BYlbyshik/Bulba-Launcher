@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import org.json.*;
 
 import java.io.*;
@@ -20,18 +21,28 @@ final class Catalog {
         final boolean preview;
         Release release;
         String error, installed;
+        long installedAt;
         boolean checking;
         App(String id,String repo,String name,String about,String packageId,String glob,boolean preview) {
             this.id=id;this.repo=repo;this.name=name;this.about=about;this.packageId=packageId;this.glob=glob;this.preview=preview;
         }
+        boolean windowsOnly(){return packageId==null;}
+        boolean supported(){
+            if(windowsOnly())return false;
+            if("boxes".equals(id))return Build.VERSION.SDK_INT>=28;
+            if("noxis".equals(id))return java.util.Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a");
+            return true;
+        }
         boolean installed(){return installed!=null;}
-        boolean hasUpdate(){return release!=null && Release.validVersion(installed) && Release.compare(release.version,installed)>0;}
-        boolean canInstall(){return release!=null && (!installed() || hasUpdate());}
+        boolean hasUpdate(){return supported() && release!=null && Release.validVersion(installed) && Release.compare(release.version,installed)>0;}
+        boolean canInstall(){return supported() && release!=null && (!installed() || hasUpdate());}
         void inspect(PackageManager pm) {
+            if(windowsOnly())return;
             try {
-                String version=pm.getPackageInfo(packageId,0).versionName;
-                installed=version==null?"":version;
-            } catch(PackageManager.NameNotFoundException e){installed=null;}
+                PackageInfo info=pm.getPackageInfo(packageId,0);
+                installed=info.versionName==null?"":info.versionName;
+                installedAt=info.lastUpdateTime;
+            } catch(PackageManager.NameNotFoundException e){installed=null;installedAt=0;}
         }
         String site(){return Release.HOME+repo;}
     }
@@ -44,19 +55,24 @@ final class Catalog {
         for(int i=0;i<data.length();i++) {
             JSONObject item=data.getJSONObject(i);
             String glob=item.optString("android","");
-            if(glob.isEmpty() || item.isNull("android")) continue;
             String id=item.getString("id"), name=item.getString("name"), description=item.getString("description"), repo=item.getString("repo");
             if (!repo.matches("[a-zA-Z0-9_-]+")) throw new IOException("Недопустимый адрес проекта.");
+            if(glob.isEmpty() || item.isNull("android")){
+                if(!item.isNull("windows") && !item.optString("windows","").isEmpty())
+                    apps.add(new App(id,repo,name,description,null,null,false));
+                continue;
+            }
             String pkg;
             switch(id){
                 case "orbit":
                     pkg="dev.orbit.launcher.mobile";
                     apps.add(new App("complete",repo,"Orbit Complete","Управление компьютером, чаты, звонки и сеть в одном приложении.",pkg+".preview",glob,true));
                     apps.add(new App("assistant",repo,"Orbit Mobile","Пульт для вашего ПК. Приложения, музыка и показатели системы.",pkg+".assistant.preview","Orbit-Assistant-*.apk",true));
-                    apps.add(new App("messenger",repo,"Orbit Messenger","Переписка, голосовые звонки и демонстрация экрана без привязки к ПК.",pkg+".messenger.preview","Orbit-Messenger-*.apk",true));
-                    apps.add(new App("stable",repo,"Orbit Mobile","Стабильный выпуск. Сохраняет профиль установленной стабильной версии.",pkg,"Orbit-Mobile.apk",false));
+                    apps.add(new App("messenger",repo,"Orbit Messenger","Чаты, звонки и показ экрана без привязки к ПК.",pkg+".messenger.preview","Orbit-Messenger-*.apk",true));
+                    apps.add(new App("stable",repo,"Orbit Mobile","Сохраняет ваш профиль стабильной версии Orbit Mobile.",pkg,"Orbit-Mobile.apk",false));
                     continue;
                 case "aura":pkg="app.aura.music";break;
+                case "noxis":pkg="com.kgstudio.noxis";break;
                 case "sigil":pkg="dev.sigil.android";break;
                 case "boxes":pkg="inventory.boxes";break;
                 case "bulba":pkg=context.getPackageName();break;
@@ -81,7 +97,7 @@ final class Catalog {
     private static HttpsURLConnection connect(URL url) throws IOException {
         HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
         c.setInstanceFollowRedirects(false);
-        c.setRequestProperty("User-Agent","Bulba-Launcher/1.0.1 Android");
+        c.setRequestProperty("User-Agent","Bulba-Launcher/1.0.2 Android");
         c.setRequestProperty("Accept-Encoding","identity");
         c.setConnectTimeout(12000);
         c.setReadTimeout(25000);

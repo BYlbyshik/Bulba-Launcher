@@ -13,12 +13,12 @@ sealed record AppInfo(string Id,string Repo,string Name,string Description,strin
 {
     internal string Releases => $"https://github.com/BYlbyshik/{Repo}/releases";
     internal bool Preview => Id=="im";
+    internal bool AndroidOnly => Windows==null;
     internal static AppInfo[] Read()
     {
         using var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Catalog")!;
         using var doc=JsonDocument.Parse(stream);
-        return doc.RootElement.GetProperty("apps").Deserialize<AppInfo[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!
-            .Where(a=>a.Windows!=null).ToArray();
+        return doc.RootElement.GetProperty("apps").Deserialize<AppInfo[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
     }
 }
 
@@ -35,17 +35,18 @@ static class Releases
     {
         var client=new HttpClient(new HttpClientHandler {AllowAutoRedirect=false,UseCookies=false,AutomaticDecompression=DecompressionMethods.GZip})
             { Timeout=TimeSpan.FromSeconds(30), MaxResponseContentBufferSize=5*1024*1024 };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Bulba-Launcher/1.0.1");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Bulba-Launcher/1.0.2");
         return client;
     }
     static bool Match(string file,string pattern)
     {
-        var pieces=pattern.Split('*');
-        return pieces.Length==1 ? file==pattern : file.StartsWith(pieces[0],StringComparison.Ordinal)
-            && file.EndsWith(pieces[1],StringComparison.Ordinal) && file.Length>pattern.Length-1;
+        if(!pattern.Contains("{build}",StringComparison.Ordinal))return file==pattern;
+        string safe=Regex.Escape(pattern).Replace(Regex.Escape("{build}"),@"[0-9]{8}\.[0-9]{1,6}");
+        return Regex.IsMatch(file,@"\A"+safe+@"\z",RegexOptions.CultureInvariant);
     }
     internal static Package[] Parse(AppInfo app,string data,bool allowTests)
     {
+        if(app.Windows==null)return [];
         using var doc=JsonDocument.Parse(data);
         var packages=new List<Package>();
         foreach(var release in doc.RootElement.EnumerateArray())
@@ -63,7 +64,7 @@ static class Releases
             {
                 string name=asset.GetProperty("name").GetString()!;
                 bool full=app.Id=="aura" && name=="AURA-"+version.ToNormalizedString()+"-Windows-x64-Setup.exe";
-                if((!full && !Match(name,app.Windows!.Replace("*",version.ToNormalizedString()))) || !Regex.IsMatch(name,@"^[A-Za-z0-9_.+-]{1,140}$")) continue;
+                if((!full && !Match(name,app.Windows.Replace("*",version.ToNormalizedString()))) || !Regex.IsMatch(name,@"^[A-Za-z0-9_.+-]{1,140}$")) continue;
                 long bytes=asset.GetProperty("size").GetInt64();
                 if(bytes is <= 0 or > 1073741824 || !asset.TryGetProperty("digest",out var digest) ||
                     digest.GetString() is not string hash || !Regex.IsMatch(hash,"^sha256:[0-9a-fA-F]{64}$")) continue;
@@ -80,6 +81,7 @@ static class Releases
 
     internal static async Task<Package[]> List(AppInfo app,bool allowTests,CancellationToken cancel)
     {
+        if(app.AndroidOnly)return [];
         string api="https://api.github.com/repos/BYlbyshik/"+app.Repo+"/releases?per_page=24";
         using var reply=await http.GetAsync(api,cancel);
         if(reply.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)

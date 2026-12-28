@@ -24,6 +24,7 @@ static class Program
                 if(args is ["--check-feed"]){
                     var items=AppInfo.Read();
                     foreach(var a in items){
+                        if(a.AndroidOnly){Pass(a.Id+" Android-only, no PC download");continue;}
                         var files=Task.Run(()=>Releases.List(a,false,default)).GetAwaiter().GetResult();
                         if(files.Length==0 && a.Id!="bulba")throw new Exception(a.Name+" no packages");
                         if(a.Id=="aura" && files.FirstOrDefault()?.AuraInstaller==null)throw new Exception("AURA full setup missing");
@@ -45,7 +46,13 @@ static class Program
                         string shortcut=Path.Combine(Library.Root,app.Name+".lnk");
                         if(!Library.Owned(app.Id,installed.Path) || !File.Exists(shortcut) || installed.Version!=copy.Version.ToNormalizedString())
                             throw new Exception("Installed file, version or shortcut");
-                        Pass(app.Name+" downloaded, verified, deployed to isolated folder, shortcut created, library reloaded. Installed executable not launched.");
+                        var icons=new AppIcons();
+                        icons.Update(app.Id,installed);
+                        var read=icons.InstalledIcon(app.Id)??throw new Exception("Missing EXE icon task");
+                        icons.Update(app.Id,installed);
+                        if(await read is not {IsFrozen:true} || read!=icons.InstalledIcon(app.Id))
+                            throw new Exception("Native icon extraction or cache");
+                        Pass(app.Name+" downloaded, verified, deployed to isolated folder, shortcut created, library reloaded, native icon cached. Installed executable not launched.");
                         }
                     }).GetAwaiter().GetResult();
                     return 0;
@@ -65,6 +72,29 @@ static class Program
 
     static void Checks(Action<string> pass)
     {
+        var icons=new AppIcons();
+        foreach(string key in AppInfo.Read().Select(x=>x.Id).Where(x=>x!="bulba").Append("messenger")){
+            var image=icons.Bundled(key);
+            if(!image.IsFrozen || image.PixelWidth<48 || !ReferenceEquals(image,icons.Bundled(key)))
+                throw new Exception($"Bundled icon: {key}");
+            pass($"Offline icon {key} {image.PixelWidth}x{image.PixelHeight}");
+        }
+        if(AppIcons.Key("orbit","messenger")!="messenger" || AppIcons.Key("orbit","complete")!="orbit"
+            || AppIcons.Key("orbit","launcher")!="orbit")throw new Exception("Edition artwork");
+        var missing=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"),"Orbit Messenger.exe");
+        icons.Update("orbit",new(missing,"3.0.14",false,"messenger"));
+        if(icons.InstalledIcon("messenger") is not {} read || read.GetAwaiter().GetResult()!=null
+            || icons.InstalledIcon("orbit")!=null)throw new Exception("Missing app fallback");
+        var launcher=Path.Combine(Path.GetDirectoryName(missing)!,"Orbit Launcher.exe");
+        icons.Update("orbit",new(launcher,"3.0.14",false,"complete"));
+        if(icons.InstalledIcon("orbit")==null || icons.InstalledIcon("messenger")==null)
+            throw new Exception("Complete edition artwork");
+        icons.Update("orbit",null);
+        if(icons.InstalledIcon("messenger")!=null || icons.InstalledIcon("orbit")!=null)
+            throw new Exception("Removed app artwork");
+        var native=Task.Run(()=>AppIcons.ReadExecutable(Environment.ProcessPath!)).GetAwaiter().GetResult();
+        if(native==null || !native.IsFrozen || native.PixelWidth<32)throw new Exception("Native icon");
+        pass("Installed EXE icon on worker, edition selection, missing and removed app fallback");
         var a=AppInfo.Read().Single(x=>x.Id=="disk");
         byte[] bytes=[5,7,9,13];
         string hash=Convert.ToHexString(SHA256.HashData(bytes));
@@ -75,6 +105,16 @@ static class Program
             Releases.Parse(a,data.Replace(hash,"abc"),false).Length>0 ||
             Releases.Parse(a,data.Replace("prerelease\":false","prerelease\":true"),false).Length>0)throw new Exception("Feed selection");
         pass("Owner, asset, digest and channel");
+        var nx=AppInfo.Read().Single(x=>x.Id=="noxis");
+        string setup="NOXIS-1.3.0-20261224.1-Setup.exe";
+        string feed=data.Replace("DiskScope.exe",setup).Replace(a.Releases,nx.Releases);
+        if(Releases.Parse(nx,feed,false).Single().Name!=setup ||
+            Releases.Parse(nx,feed.Replace(setup,"NOXIS-Server-1.3.0-Setup.exe"),false).Length>0 ||
+            Releases.Parse(nx,feed.Replace(setup,"NOXIS-1.3.0-alpha-Setup.exe"),false).Length>0 ||
+            Releases.Parse(nx,feed.Replace(setup,"NOXIS-0.1.1-20261224.1-Setup.exe"),false).Length>0 ||
+            Releases.Parse(AppInfo.Read().Single(x=>x.Id=="sigil"),feed,false).Length>0)
+            throw new Exception("Platform or NOXIS installer selection");
+        pass("Only the Windows client installer with the correct NOXIS build and release version");
         var lib=new Library {Folder=Path.Combine(Path.GetTempPath(),"example"),Desktop=false,Preview=true};
         lib.Apps["disk"]=new("DiskScope.exe","1.3.0",true);
         lib.Apps["im"]=new("ImLauncher.exe","0.2.0-beta.23",true);
@@ -104,8 +144,9 @@ sealed partial class StoreWindow
     internal void Screens(Action<string> pass)
     {
         foreach(var a in apps){
-            string tag=a.Id switch{"orbit"=>"3.0.14","im"=>"0.2.0-beta.23","boxes"=>"1.4.0","disk"=>"1.3.0","aura"=>"0.3.11",_=>"1.0.1"};
-            int size=a.Id switch{"orbit"=>95300000,"im"=>42167232,"boxes"=>74558363,"disk"=>348825,"aura"=>110987259,_=>74500000};
+            if(a.AndroidOnly)continue;
+            string tag=a.Id switch{"noxis"=>"0.11.5","orbit"=>"3.0.14","im"=>"0.2.0-beta.23","boxes"=>"1.4.0","disk"=>"1.3.0","aura"=>"0.3.11",_=>"1.0.2"};
+            int size=a.Id switch{"noxis"=>260682340,"orbit"=>95300000,"im"=>42167232,"boxes"=>74558363,"disk"=>348825,"aura"=>110987259,_=>74500000};
             releases[a.Id]=[new(a.Name,"v"+tag,SemanticVersion.Parse(tag),size,"",new Uri(a.Releases),"",a.Preview)];
         }
         void Capture(string name,int w,int h){
@@ -123,9 +164,12 @@ sealed partial class StoreWindow
             using var output=File.Create(name+".png");png.Save(output);
             pass(name);
         }
-        installed["bulba"]=new("Bulba-Launcher.exe","1.0.1",false);
-        ShowTab(0);Capture("catalog",1160,785);
+        installed["bulba"]=new("Bulba-Launcher.exe","1.0.2",false);
+        ShowTab(0);Capture("catalog",1160,910);
+        OpenDetails("sigil");Capture("sigil",880,620);
+        OpenDetails("noxis");Capture("noxis",880,620);
         OpenDetails("orbit");Capture("editions",1160,730);
+        edition="messenger";Render();Capture("messenger",736,720);
         Width=736;ShowTab(0);Capture("compact",736,720);
         ShowTab(4);Capture("settings",736,620);
         ShowTab(3);Capture("rest",736,620);
