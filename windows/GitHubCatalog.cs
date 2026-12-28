@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Frozen;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -20,7 +21,10 @@ sealed class GitHubCatalog
     {
         internal AppInfo App=>new("repo:"+Id,Repo,Name,Description,Windows,Android);
     }
-    sealed record Snapshot(long Checked,Project[] Projects);
+    internal sealed record Metadata(string? Language,DateTimeOffset? Pushed,int Stars);
+    sealed record Snapshot(long Checked,Project[] Projects,Dictionary<string,Metadata>? Details=null);
+    volatile FrozenDictionary<string,Metadata> details=FrozenDictionary<string,Metadata>.Empty;
+    internal Metadata? Info(string repo)=>details.GetValueOrDefault(repo);
     readonly string folder;
     string Index=>Path.Combine(folder,"projects.json");
     readonly Func<string,int,CancellationToken,Task<byte[]?>> request;
@@ -37,7 +41,7 @@ sealed class GitHubCatalog
         using var cts=CancellationTokenSource.CreateLinkedTokenSource(cancel);
         cts.CancelAfter(TimeSpan.FromSeconds(9));
         using var req=new HttpRequestMessage(HttpMethod.Get,url);
-        req.Headers.UserAgent.ParseAdd("Bulba-Launcher/1.1.0");
+        req.Headers.UserAgent.ParseAdd("Bulba-Launcher/1.2.0");
         using var res=await http.SendAsync(req,HttpCompletionOption.ResponseHeadersRead,cts.Token).ConfigureAwait(false);
         if(res.StatusCode==HttpStatusCode.NotFound)return null;
         res.EnsureSuccessStatusCode();
@@ -123,7 +127,21 @@ sealed class GitHubCatalog
         }catch(Exception e) when(Recoverable(e)){}
         return new(0,[]);
     }
-    internal Project[] Cached()=>Read().Projects;
+    // Built-in apps also have repository details, but never need a manifest request.
+    Project[] Publish(Snapshot snapshot)
+    {
+        var all=new Dictionary<string,Metadata>(StringComparer.OrdinalIgnoreCase);
+        if(snapshot.Details!=null){
+            foreach(var (repo,info) in snapshot.Details){
+                if(!IsRepo(repo) || info==null)continue;
+                var language=Clean(info.Language,48,"");
+                all.TryAdd(repo,new(language.Length==0?null:language,info.Pushed,Math.Max(0,info.Stars)));
+            }
+        }
+        details=all.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+        return snapshot.Projects;
+    }
+    internal Project[] Cached()=>Publish(Read());
     internal static BitmapSource? Decode(byte[]? png)
     {
         if(png==null || png.Length<33 || png.Length>IconLimit ||
@@ -179,16 +197,24 @@ sealed class GitHubCatalog
     {
         long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var cache=Read();
-        if(!force && now-cache.Checked is >=0 and <3600)return cache.Projects;
+        if(!force && now-cache.Checked is >=0 and <3600)return Publish(cache);
         var known=AppInfo.Read().Select(a=>a.Repo).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var projects=new Dictionary<long,Project>();
+        var info=new Dictionary<string,Metadata>(StringComparer.OrdinalIgnoreCase);
         for(int page=1; ;page++){
             var bytes=await request($"https://api.github.com/users/{Owner}/repos?type=owner&per_page=100&page={page}",4*1024*1024,cancel);
             if(bytes==null)throw new InvalidDataException();
             using var json=JsonDocument.Parse(bytes);
             if(json.RootElement.ValueKind!=JsonValueKind.Array)throw new InvalidDataException();
-            foreach(var item in json.RootElement.EnumerateArray())
-                if(ParseRepo(item) is {} p && known.Add(p.Repo))projects.TryAdd(p.Id,p);
+            foreach(var item in json.RootElement.EnumerateArray()){
+                if(ParseRepo(item) is not {} p || info.ContainsKey(p.Repo))continue;
+                if(!known.Contains(p.Repo) && !projects.TryAdd(p.Id,p))continue;
+                var pushed=item.TryGetProperty("pushed_at",out var date) && date.ValueKind==JsonValueKind.String &&
+                    date.TryGetDateTimeOffset(out var value)?value:(DateTimeOffset?)null;
+                var stars=item.TryGetProperty("stargazers_count",out var count) && count.ValueKind==JsonValueKind.Number &&
+                    count.TryGetInt32(out int n)?n:0;
+                info.Add(p.Repo,new(Field(item,"language"),pushed,stars));
+            }
             if(json.RootElement.GetArrayLength()<100)break;
             if(page>=25)throw new InvalidDataException();
         }
@@ -199,7 +225,8 @@ sealed class GitHubCatalog
             result[index]=await Enrich(project,previous.GetValueOrDefault(project.Id),now,force,token);
         });
         cancel.ThrowIfCancellationRequested();
-        Save(Index,JsonSerializer.SerializeToUtf8Bytes(new Snapshot(now,result)));
-        return result;
+        var snapshot=new Snapshot(now,result,info);
+        Save(Index,JsonSerializer.SerializeToUtf8Bytes(snapshot));
+        return Publish(snapshot);
     }
 }

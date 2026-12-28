@@ -8,6 +8,7 @@
             <category android:name="android.intent.category.LAUNCHER"/>
         </intent>
         <package android:name="app.aura.music"/>
+        <package android:name="ru.imcraft.imlauncher"/>
         <package android:name="com.kgstudio.noxis"/>
         <package android:name="dev.sigil.android"/>
         <package android:name="inventory.boxes"/>

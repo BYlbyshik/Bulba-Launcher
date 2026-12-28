@@ -24,7 +24,8 @@ static class CatalogChecks
             byte[]? body=null;
             if(url.StartsWith("https://api.github.com/users/BYlbyshik/repos?",StringComparison.Ordinal)){
                 object Project(int id,string name,string who="BYlbyshik",bool hidden=false,bool fork=false)=>
-                    new{id,name,owner=new{login=who},@private=hidden,fork,pushed_at="today"};
+                    new{id,name,owner=new{login=who},@private=hidden,fork,
+                        pushed_at=id==17?"unknown":"2026-03-19T13:42:00Z",language=id==17?null:"C#",stargazers_count=id};
                 body=JsonSerializer.SerializeToUtf8Bytes(remove ? Array.Empty<object>() : new[]{
                     Project(10,"Sample"),Project(11,"Box-Inventory"),Project(12,"Fake","Other"),
                     Project(13,"Internal",hidden:true),Project(14,"Copy",fork:true),Project(15,"../bad"),
@@ -41,6 +42,16 @@ static class CatalogChecks
         if(apps.Length!=2 || apps[0].Repo!="Sample" || apps[0].Name!="Sample project" || apps[0].Windows!="Sample-*.exe" ||
            apps[1].Windows!=null || apps.Any(p=>api.Icon(p) is not {IsFrozen:true}))throw new Exception("Discovery failed");
         pass("Discovery, original PNG, conventions, manifest, owner and fork filters, deduplication");
+        void CheckDetails(GitHubCatalog catalog)
+        {
+            var pushed=new DateTimeOffset(2026,3,19,13,42,0,TimeSpan.Zero);
+            if(catalog.Info("box-inventory")!=new GitHubCatalog.Metadata("C#",pushed,11) ||
+               catalog.Info("SAMPLE")!=new GitHubCatalog.Metadata("C#",pushed,10) ||
+               catalog.Info("WithLogo")!=new GitHubCatalog.Metadata(null,null,17) ||
+               catalog.Info("Fake")!=null || catalog.Info("Internal")!=null || catalog.Info("Copy")!=null)
+                throw new Exception("Repository details");
+        }
+        CheckDetails(api);
         string file="Sample-1.0.0.exe";
         var project=apps[0].App;
         string data=JsonSerializer.Serialize(new[]{new{tag_name="v1.0.0",draft=false,prerelease=false,assets=new[]{
@@ -60,10 +71,18 @@ static class CatalogChecks
         var reopened=new GitHubCatalog(directory,Fake);
         int before=requests;
         if((await reopened.Discover(false,default)).Length!=2 || before!=requests)throw new Exception("Cache");
+        CheckDetails(reopened);
         try{await reopened.Discover(true,default);throw new Exception("Missed offline failure");}catch(IOException){}
+        CheckDetails(reopened);
+        reopened=new GitHubCatalog(directory,Fake);
         if(reopened.Cached().Length!=2 || reopened.Icon(apps[1])==null)throw new Exception("Offline cache lost");
+        CheckDetails(reopened);
         remove=true;offline=false;
-        if((await reopened.Discover(true,default)).Length!=0 || reopened.Cached().Length!=0)throw new Exception("Stale repo");
+        if((await reopened.Discover(true,default)).Length!=0 || reopened.Info("Sample")!=null || reopened.Info("box-inventory")!=null ||
+            reopened.Cached().Length!=0 || reopened.Info("Sample")!=null)throw new Exception("Stale repo");
         pass("Offline reopen, throttle, failed refresh, removed projects");
+        File.WriteAllBytes(Path.Combine(directory,"projects.json"),JsonSerializer.SerializeToUtf8Bytes(new{Checked=1,Projects=apps}));
+        if(reopened.Cached().Length!=2 || reopened.Info("Sample")!=null)throw new Exception("Legacy cache");
+        pass("Built-in and discovered GitHub details, offline recovery, removal and legacy cache");
     }
 }

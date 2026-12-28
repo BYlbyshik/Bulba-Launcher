@@ -396,11 +396,11 @@ public final class BulbaActivity extends Activity {
         body.addView(hero,fit(0));
         TextView heading=text("Приложения",20,INK,true);heading.setLetterSpacing(-.018f);body.addView(heading,fit(22));
         List<App> others=new ArrayList<>(),desktop=new ArrayList<>(),projects=new ArrayList<>();
-        App noxis=null;
+        List<App> featured=new ArrayList<>();
         for(App app:apps){
             if(app.discovered())projects.add(app);
             else if(app.windowsOnly())desktop.add(app);
-            else if("noxis".equals(app.id))noxis=app;
+            else if("im".equals(app.id) || "noxis".equals(app.id))featured.add(app);
             else if(!orbit(app))others.add(app);
         }
         int columns=width>=740?4:width>=340?2:1;
@@ -413,7 +413,7 @@ public final class BulbaActivity extends Activity {
                 else shelf.addView(new Space(this),flex());
             }
         }
-        if(noxis!=null)body.addView(noxisBanner(noxis),fit(12));
+        for(App a:featured)body.addView(featuredBanner(a),fit(12));
         if(!projects.isEmpty()){
             LinearLayout row=row();row.addView(text("Ещё на GitHub",20,INK,true),flex());
             row.addView(label(String.valueOf(projects.size()),HONEY,SURFACE));body.addView(row,fit(22));
@@ -431,17 +431,18 @@ public final class BulbaActivity extends Activity {
         if(directoryNotice!=null)body.addView(text(directoryNotice,13,SUB,false),fit(15));
     }
 
-    private FrameLayout noxisBanner(App a){
+    private FrameLayout featuredBanner(App a){
+        boolean im="im".equals(a.id);
         FrameLayout panel=cover(a.id,21,true);
         panel.setOnClickListener(v->show(a.id));panel.setFocusable(true);
         LinearLayout caption=row();caption.setPadding(dp(13),dp(17),dp(15),dp(17));
         caption.addView(appIcon(a,50));gap(caption,12);
         LinearLayout words=column();
         LinearLayout heading=row();heading.addView(text(a.name,18,Color.WHITE,true));gap(heading,9);
-        heading.addView(label("ARM64",0xFFE6DBFF,0xC7483E78));
+        heading.addView(im?label("Beta",0xFFAFFFD2,0xFF185241):label("ARM64",0xFFE6DBFF,0xC7483E78));
         words.addView(heading);
-        String note=a.hasUpdate()?"Обновить":a.installed()?status(a):"Файлы и переписка";
-        words.addView(text(note,13,a.hasUpdate()?HONEY:a.installed()?LEAF:0xFFE5E0F7,false),fit(5));
+        String note=a.hasUpdate()?"Обновить":a.installed()?status(a):im?"Лаунчер для Minecraft":"Файлы и переписка";
+        words.addView(text(note,13,a.hasUpdate()?HONEY:a.installed()?LEAF:im?0xFFD8F6E8:0xFFE5E0F7,false),fit(5));
         caption.addView(words,flex());
         caption.addView(text("›",24,Color.WHITE,false));
         panel.addView(caption,new FrameLayout.LayoutParams(MATCH,WRAP));
@@ -561,6 +562,7 @@ public final class BulbaActivity extends Activity {
         LinearLayout heading=row();TextView name=text(a.name,17,INK,true);
         heading.addView(name,flex());
         if(a.previewLabel())heading.addView(label("Preview",0xFFE4CCFF,0xFF423355));
+        else if("im".equals(a.id))heading.addView(label("Beta",0xFFAFFFD2,0xFF185241));
         else if("stable".equals(a.id))heading.addView(label("Прежний профиль",LEAF,0xFF363F2C));
         words.addView(heading,fit(0));
         if(details)words.addView(text(a.about,13.5f,SUB,false),fit(5));
@@ -576,6 +578,7 @@ public final class BulbaActivity extends Activity {
         if(!"bulba".equals(a.id)){title.addView(appIcon(a,50));gap(title,11);}
         title.addView(text(a.name,25,INK,true),flex());
         if(a.previewLabel())title.addView(label("Preview",0xFFE4CCFF,0xFF423355));
+        else if("im".equals(a.id))title.addView(label("Beta",0xFFAFFFD2,0xFF185241));
         body.addView(title,fit(20));
         body.addView(text(a.about,15,SUB,false),fit(6));
         if(a.discovered()){
@@ -589,6 +592,7 @@ public final class BulbaActivity extends Activity {
             body.addView(text("Пакет Android · "+a.packageId,13,SUB,false),fit(4));
         }
         if(a.previewLabel())body.addView(text("Предварительная версия. Устанавливается отдельно от прежнего Orbit Mobile.",13,HONEY,false),fit(9));
+        if("im".equals(a.id))body.addView(text("Бета-версия для Android 8 и новее",13,HONEY,true),fit(10));
         if("noxis".equals(a.id))body.addView(text("Тестовая сборка для Android · ARM64",13,HONEY,true),fit(10));
         if(jobs.containsKey(a)){
             TextView cancel=button(progressText(a),SURFACE,HONEY,()->cancel(a));

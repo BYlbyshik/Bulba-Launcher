@@ -3,7 +3,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <AssemblyName>Bulba-Launcher</AssemblyName>
     <ApplicationIcon Condition="Exists('Bulba.ico')">Bulba.ico</ApplicationIcon>
     <ApplicationManifest>Bulba.manifest</ApplicationManifest>
@@ -21,6 +21,6 @@
     <EmbeddedResource Include="../catalog.json" LogicalName="Catalog"/>
     <EmbeddedResource Include="../android/res/drawable/app_sigil.xml" LogicalName="Bulba.Vector.sigil"/>
     <EmbeddedResource Include="Icons/*.ico" LogicalName="Bulba.Icon.%(Filename)"/>
-    <EmbeddedResource Include="../android/res/drawable-nodpi/friends.png" LogicalName="Friends"/>
+    <EmbeddedResource Include="Meadow.png" LogicalName="Meadow"/>
   </ItemGroup>
 </Project>

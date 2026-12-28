@@ -32,7 +32,7 @@ final class DiscoveryFixture implements Discovery.Source {
                         ||Discovery.path("%2E%2E/config")||Discovery.packageName("android.random")
                         ||Discovery.thumbnail(new byte[50])!=null)throw new AssertionError("Validation");
                 JSONArray list=new JSONArray();
-                list.put(repo("aura")).put(repo("Other").put("owner",new JSONObject().put("login","another")))
+                list.put(repo("aura")).put(repo("ImLauncher")).put(repo("Other").put("owner",new JSONObject().put("login","another")))
                     .put(repo("Private").put("private",true)).put(repo("bad/name"));
                 while(list.length()<100)list.put(repo("Skipped"+list.length()).put("fork",true));
                 return text(list.toString());
@@ -66,6 +66,22 @@ final class DiscoveryFixture implements Discovery.Source {
     static String releases(android.content.Context context,String repo,boolean force) throws JSONException,IOException{
         JSONArray list=new JSONArray();
         if("Moon.Tools".equals(repo))list.put(asset(repo,"v1.2.3","Moon-1.2.3.apk",false));
+        if("ImLauncher".equals(repo)){
+            list.put(asset(repo,"v1.0.0","ImLauncher-Android-1.0.0-beta.apk",false));
+            list.put(asset(repo,"android-v0.3.2","ImLauncher-Android-0.3.2-beta.apk",false));
+            list.put(asset(repo,"android-v0.3.0","ImLauncher-Android-0.3.0-beta.apk",true));
+            list.put(asset(repo,"android-v0.3.1","ImLauncher-Android-0.3.1-beta.apk",true));
+            list.put(asset(repo,"android-v0.2.9","ImLauncher-Android-0.2.9-beta.apk",true));
+            for(Catalog.App app:Catalog.read(context))if(repo.equals(app.repo)){
+                if(!"ru.imcraft.imlauncher".equals(app.packageId))throw new AssertionError("ImLauncher package");
+                app.release=Catalog.choose(app,list.toString());
+                if(app.release==null || !app.release.version.equals("0.3.1"))throw new AssertionError("ImLauncher selection");
+                app.installed="0.3.0";
+                if(!app.hasUpdate() || !app.canInstall())throw new AssertionError("Missing ImLauncher update");
+                app.installed="0.3.1";
+                if(app.hasUpdate() || app.canInstall())throw new AssertionError("ImLauncher already current");
+            }
+        }
         if("orbit-launcher".equals(repo)){
             list.put(asset(repo,"android-3.0.14-preview.3","Orbit-Mobile-3.0.14-Preview.3.apk",true));
             for(String edition:new String[]{"Classic","Complete","Messenger","Assistant"})

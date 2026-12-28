@@ -21,31 +21,36 @@ sealed partial class StoreWindow
     }
     void Banner()
     {
-        var grid=new Grid{Height=narrow?195:218,ClipToBounds=true};
-        var mist=new LinearGradientBrush(Colors.Transparent,Colors.White,0);mist.GradientStops.Add(new GradientStop(Colors.White,.18));
-        grid.Children.Add(new Image{Source=Landscape,OpacityMask=mist,HorizontalAlignment=HorizontalAlignment.Right,
-            VerticalAlignment=VerticalAlignment.Bottom,Height=narrow?179:218});
+        int height=narrow?195:columns>=4?266:228;
+        var grid=new Grid{Height=height,ClipToBounds=true};
+        var art=new Image{Source=Landscape,HorizontalAlignment=HorizontalAlignment.Right,
+            Height=height,Width=height*3,Stretch=Stretch.Fill,IsHitTestVisible=false};
+        RenderOptions.SetBitmapScalingMode(art,BitmapScalingMode.HighQuality);
+        var mist=new LinearGradientBrush(Colors.Transparent,Colors.White,0);
+        mist.GradientStops.Add(new GradientStop(Colors.White,.30));art.OpacityMask=mist;
+        grid.Children.Add(art);
         var fade=new LinearGradientBrush{StartPoint=new(0,0),EndPoint=new(1,0)};
-        fade.GradientStops.Add(new(Color("354629"),0));fade.GradientStops.Add(new(Color("354629"),narrow?.38:.40));
-        fade.GradientStops.Add(new(Color("00354629"),narrow?.59:.63));
+        fade.GradientStops.Add(new(Color("E00B3022"),0));fade.GradientStops.Add(new(Color("B40D3023"),.30));
+        fade.GradientStops.Add(new(Color("000D3023"),narrow?.59:.66));
         grid.Children.Add(new Border{Background=fade});
-        var stack=new StackPanel{Margin=new Thickness(narrow?21:30,0,0,0),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Left};
-        stack.Children.Add(Text("BYLBYSHIK    /    WINDOWS",11,"D6E99F",true));
-        var title=Text("Всё под рукой",narrow?28:35,"FFFAE3",true);title.Margin=new Thickness(0,5,0,5);stack.Children.Add(title);
-        var count=apps.Count(a=>a.Id!="bulba" && Here(a)!=null);
-        stack.Children.Add(Text($"Всего в каталоге {apps.Length}    ·    Установлено {count}",14,"D1DABD"));
-        var b=Btn("Выбрать версию Orbit   →",()=>OpenDetails("orbit"),true);b.Margin=new Thickness(0,19,0,0);
-        b.HorizontalAlignment=HorizontalAlignment.Left;b.Padding=Pad(18,10);stack.Children.Add(b);
+        var stack=new StackPanel{Margin=new Thickness(narrow?21:32,0,0,0),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Left};
+        var title=Text("Проекты BYlbyshik",narrow?25:35,"FFFAE9",true);
+        title.FontWeight=FontWeights.Bold;stack.Children.Add(title);
+        var sub=Copy(narrow?"Приложения, исходный код\nи история версий.":"Приложения для Windows и Android,\nисходный код и история версий.",narrow?13:15,"DCEDDD");
+        sub.Margin=new Thickness(0,6,0,narrow?16:21);stack.Children.Add(sub);
+        var arrow=Mark("arrow",16,"31240E");arrow.Margin=new Thickness(11,1,0,0);
+        var code=Btn(Row(Text("Исходный код",14,"31240E",true),arrow),()=>ShowTab(Sources),true);
+        code.HorizontalAlignment=HorizontalAlignment.Left;code.Padding=Pad(16,10);stack.Children.Add(code);
         var touch=new Border{Background=Brushes.Transparent,HorizontalAlignment=HorizontalAlignment.Right,
-            Width=narrow?198:284,Cursor=Cursors.Hand,ToolTip="Погладить котёнка"};
-        var heart=new Image{Source=PopHeart,IsHitTestVisible=false,Width=36,Height=36,VerticalAlignment=VerticalAlignment.Center,
-            Margin=new Thickness(0,0,narrow?156:196,0),Opacity=0};
+            Width=height*1.48,Cursor=Cursors.Hand,ToolTip="Погладить котёнка"};
+        var heart=new Image{Source=PopHeart,IsHitTestVisible=false,Width=36,Height=36,VerticalAlignment=VerticalAlignment.Center,Opacity=0};
         var lift=new TranslateTransform();
         heart.RenderTransform=lift;touch.Child=heart;
         touch.MouseLeftButtonDown+=(_,e)=>{
             e.Handled=true;
             if(!SystemParameters.ClientAreaAnimation)return;
             var duration=TimeSpan.FromMilliseconds(790);
+            lift.X=e.GetPosition(touch).X-touch.ActualWidth/2;
             lift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(28,-74,duration){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}});
             var beat=new DoubleAnimationUsingKeyFrames{Duration=duration,FillBehavior=FillBehavior.Stop};
             beat.KeyFrames.Add(new LinearDoubleKeyFrame(0,TimeSpan.Zero));
@@ -54,81 +59,162 @@ sealed partial class StoreWindow
             beat.KeyFrames.Add(new LinearDoubleKeyFrame(0,duration));
             heart.BeginAnimation(OpacityProperty,beat);
         };
-        grid.Children.Add(touch);
-        grid.Children.Add(stack);
-        var wrapper=Box(grid,"354629",24);wrapper.Background=Blend("354629","996737",12);
-        wrapper.SizeChanged+=(_,e)=>wrapper.Clip=new RectangleGeometry(new Rect(e.NewSize),24,24);
+        grid.Children.Add(touch);grid.Children.Add(stack);
+        var wrapper=Box(grid,"092319",22);wrapper.Background=Blend("14392A","061C11",0);
+        wrapper.SizeChanged+=(_,e)=>wrapper.Clip=new RectangleGeometry(new Rect(e.NewSize),22,22);
         body.Children.Add(wrapper);
+    }
+    bool Matches(AppInfo a)
+    {
+        string system=(a.Windows!=null?" Windows":"")+(a.Android!=null?" Android APK":"");
+        string editions=a.Id=="orbit"?" Messenger Launcher Complete Мессенджер Лаунчер":"";
+        string text=$"{a.Name} {a.Id} {a.Repo} {a.Description} {Category(a)}{system}{editions} {github.Info(a.Repo)?.Language}";
+        return text.Contains(search.Text.Trim(),StringComparison.CurrentCultureIgnoreCase);
+    }
+    bool OnPlatform(AppInfo a)=>platform switch{1=>a.Windows!=null,2=>a.Android!=null,_=>true};
+    void Filters(int count,bool banner)
+    {
+        var line=new DockPanel{Margin=new Thickness(0,banner?22:0,0,15)};
+        var filters=Row();
+        string[] labels=["Все","Windows","Android"];
+        for(int i=0;i<labels.Length;i++){
+            int index=i;
+            bool active=i==platform;
+            string color=active?White:Dim;
+            var content=Row();
+            if(i!=0){
+                var mark=Mark(i==1?"windows":"android",i==1?13:17,color);
+                mark.Margin=new Thickness(0,0,7,0);content.Children.Add(mark);
+            }
+            content.Children.Add(Text(labels[i],13,color,active));
+            var btn=Btn(content,()=>{platform=index;Render(true);});
+            btn.Padding=Pad(narrow?10:14,6);btn.Background=active?Ink("395346"):Brushes.Transparent;
+            System.Windows.Automation.AutomationProperties.SetName(btn,labels[i]);filters.Children.Add(btn);
+        }
+        Add(line,Box(filters,Surface,13,new Thickness(3)),Dock.Right);
+        var label=Text(!banner?"Найдено":platform==0?"Все проекты":platform==1?"Для Windows":"Для Android",narrow?19:22,White,true);
+        var total=Text(count.ToString(),15,Dim,true);total.Margin=new Thickness(10,3,0,0);
+        line.Children.Add(Row(label,total));body.Children.Add(line);
+    }
+    void Notice(string? message)
+    {
+        if(string.IsNullOrEmpty(message))return;
+        var note=Copy(message,13,Gold);note.Margin=new Thickness(0,1,0,12);body.Children.Add(note);
+    }
+    void Empty(string info)
+    {
+        body.Children.Add(new Image{Source=Purr,Width=190,Height=142,Margin=new Thickness(0,30,0,0)});
+        var empty=Copy(info,17,Dim);empty.Margin=new Thickness(0,16,0,26);empty.HorizontalAlignment=HorizontalAlignment.Center;body.Children.Add(empty);
     }
     void Catalog()
     {
-        string filter=search.Text.Trim();
-        if(tab==0 && filter.Length==0)Banner();
+        bool banner=tab==Home && search.Text.Trim().Length==0;
+        if(banner)Banner();
         var rows=apps.Where(a=> tab switch{
-            0=>(a.Name+" "+a.Id+" "+a.Repo+" "+a.Description+" "+Category(a)+(a.AndroidOnly?" Android APK":a.Android==null?" Windows":" Windows Android")+(a.Id=="orbit"?" Messenger Launcher Complete Мессенджер Лаунчер":""))
-                     .Contains(filter,StringComparison.CurrentCultureIgnoreCase),
-            1=>Here(a)!=null && a.Id!="bulba", 2=>Library.Update(Latest(a),Here(a)),
+            Home=>OnPlatform(a) && Matches(a),
+            InstalledPage=>Here(a)!=null && a.Id!="bulba",
+            Updates=>Library.Update(Latest(a),Here(a)),
             _=>jobs.ContainsKey(a.Id)||messages.ContainsKey(a.Id)
         }).ToArray();
-        if(tab==0)body.Children.Add(TitleLine(filter==""?"Приложения":"Результаты поиска"));
+        if(tab==Home)Filters(rows.Length,banner);
         var canUpdate=rows.Where(a=>!jobs.ContainsKey(a.Id) && (Here(a)?.Managed==true || a.Id is "orbit" or "bulba" or "noxis")).ToArray();
-        if(tab==2 && canUpdate.Length>0)
+        if(tab==Updates && canUpdate.Length>0)
         {
-            var updateAll=Btn("Обновить через Бульбу  ·  "+canUpdate.Length,()=> {
+            var updateAll=Btn("Обновить всё  ·  "+canUpdate.Length,()=> {
                 foreach(var a in canUpdate)
                     Start(a,Latest(a)!,Here(a)?.Edition??"complete");
-                ShowTab(3);
+                ShowTab(Downloads);
             },true);
             updateAll.HorizontalAlignment=HorizontalAlignment.Left;updateAll.Margin=new Thickness(0,0,0,14);body.Children.Add(updateAll);
         }
-        if(discoveryWarning!=null && tab==0)body.Children.Add(Copy(discoveryWarning,13,Gold));
-        if(errors.Count!=0 && tab is 0 or 2){
-            var note=Copy(errors.Values.First(),13,Gold);note.Margin=new Thickness(0,2,0,12);body.Children.Add(note);
-        }
+        if(tab==Home)Notice(discoveryWarning);
+        if(tab is Home or Updates)Notice(errors.Values.FirstOrDefault());
         if(rows.Length==0){
-            string info=tab switch{0=>"Ничего не найдено",1=>"Здесь появятся установленные приложения",2=>fetching?"Проверяем GitHub…":
-                errors.Count>0?"Не все приложения удалось проверить":"Все приложения обновлены",_=>"Пока нет загрузок"};
-            body.Children.Add(new Image{Source=Purr,Width=190,Height=142,Margin=new Thickness(0,30,0,0)});
-            var empty=Text(info,18,Dim,true);empty.Margin=new Thickness(0,16,0,26);empty.HorizontalAlignment=HorizontalAlignment.Center;body.Children.Add(empty);
+            Empty(tab switch{Home=>"Ничего не найдено",InstalledPage=>"Здесь появятся установленные приложения",Updates=>fetching?"Проверяем GitHub…":
+                errors.Count>0?"Не все приложения удалось проверить":"Все приложения обновлены",_=>"Пока нет загрузок"});
             return;
         }
-        var grid=new Grid{Margin=new Thickness(-6,-6,-6,16)};
-        int columns=narrow || tab==3?1:2;
-        for(int i=0;i<columns;i++)grid.ColumnDefinitions.Add(new ColumnDefinition());
+        var grid=new Grid{Margin=new Thickness(-7,-7,-7,16)};
+        int across=tab==Downloads?1:columns;
+        for(int i=0;i<across;i++)grid.ColumnDefinitions.Add(new ColumnDefinition());
         for(int i=0;i<rows.Length;i++){
-            if(i%columns==0)grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
-            var tile=Tile(rows[i]);Grid.SetColumn(tile,i%columns);Grid.SetRow(tile,i/columns);grid.Children.Add(tile);
+            if(i%across==0)grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+            var tile=Tile(rows[i]);Grid.SetColumn(tile,i%across);Grid.SetRow(tile,i/across);grid.Children.Add(tile);
         }
         body.Children.Add(grid);
+    }
+    static Border PanelCard(UIElement child)
+    {
+        var card=Box(child,Surface,17,new Thickness(17));
+        card.BorderThickness=new Thickness(1);card.BorderBrush=Ink(Line);
+        return card;
+    }
+    static void Pressable(Border card,Action open)
+    {
+        card.Cursor=Cursors.Hand;
+        card.MouseEnter+=(_,_)=>card.BorderBrush=Ink("638B71");
+        card.MouseLeave+=(_,_)=>card.BorderBrush=Ink(Line);
+        card.MouseLeftButtonUp+=(_,e)=>{open();e.Handled=true;};
+    }
+    static StackPanel Platforms(AppInfo a)
+    {
+        var result=Row();result.VerticalAlignment=VerticalAlignment.Top;
+        void AddMark(string key,string name,int size)
+        {
+            var icon=Mark(key,size,"ACBEB2");icon.ToolTip=name;
+            icon.Margin=new Thickness(8,3,0,0);result.Children.Add(icon);
+        }
+        if(a.Windows!=null)AddMark("windows","Windows",15);
+        if(a.Android!=null)AddMark("android","Android",19);
+        if(a.Windows==null && a.Android==null)AddMark("code","Исходный код",18);
+        return result;
     }
     UIElement Tile(AppInfo a)
     {
         var p=Latest(a);var here=Here(a);bool upgrade=Library.Update(p,here);bool busy=jobs.ContainsKey(a.Id);
-        var line=new DockPanel{LastChildFill=true};
-        var icon=Logo(a.Id,53);icon.Margin=new Thickness(0,0,15,0);Add(line,icon);
-        bool external=here!=null && !here.Managed && a.Id is not ("orbit" or "bulba" or "noxis");
-        var right=Btn(a.Discovered || a.AndroidOnly?"Подробнее":busy?"Загрузка":a.Id=="bulba" && !upgrade?"Подробнее":a.Id=="orbit"?"Выбрать":upgrade?external?"В приложении":"Обновить":here!=null?"Открыть":"Установить",
-            ()=>{if(here!=null && !upgrade && !busy && a.Id is not ("orbit" or "bulba"))Run(here.Path);else OpenDetails(a.Id);});
-        right.Margin=new Thickness(8,0,0,0);right.Padding=Pad(12,8);Add(line,right,Dock.Right);
+        bool mobile=tab==Home && platform==2;
+        var line=new DockPanel();
+        var icon=Logo(a.Id,48);icon.Margin=new Thickness(0,0,13,0);Add(line,icon);
+        Add(line,Platforms(a),Dock.Right);
         var text=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
         text.Children.Add(Text(a.Name,17,White,true));
-        string small=here!=null?here.Edition!=""?Edition(here.Edition):"Установлено":Category(a);
-        var label=Text(small,12,here!=null?Green:Dim);label.Margin=new Thickness(0,3,0,0);text.Children.Add(label);
+        string small=here!=null && !mobile ? here.Edition!=""?Edition(here.Edition):"Установлено":Category(a);
+        var label=Text(small,12,here!=null && !mobile?Green:Dim);label.Margin=new Thickness(0,2,0,0);text.Children.Add(label);
         line.Children.Add(text);
-        var tile=new StackPanel{VerticalAlignment=VerticalAlignment.Center};tile.Children.Add(line);
-        var caption=new DockPanel{Margin=new Thickness(0,13,0,0)};
-        var size=Text(a.AndroidOnly?"":p!=null?SizeLabel(p.Bytes):fetching?"Проверка…":"",12,Dim);
-        Add(caption,size,Dock.Right);
-        var version=Text(a.Discovered?"BYlbyshik/"+a.Repo:a.AndroidOnly?"Только Android":p!=null ? (p.Preview && !p.Version.IsPrerelease?"Beta   ·   ":"")+p.Version.ToNormalizedString():here?.Version??"GitHub Releases",12,p?.Preview==true?Gold:Dim);
-        caption.Children.Add(version);
+        var tile=new StackPanel();tile.Children.Add(line);
+        string blurb=a.Id switch{
+            "aura"=>"Музыкальная библиотека с эквалайзером и визуальными эффектами.",
+            "noxis"=>"Файлы, переписка и обмен данными между устройствами.",
+            "orbit"=>"Рабочий стол, мессенджер и общая сеть. Три редакции на выбор.",
+            "bulba"=>"Единый центр приложений, исходного кода и обновлений.",
+            _=>a.Description
+        };
+        var summary=Copy(blurb,13,"C2CFC6");
+        summary.LineHeight=19;summary.Height=38;summary.Margin=new Thickness(0,12,0,15);
+        tile.Children.Add(summary);
+        var bottom=new DockPanel();
+        bool external=here!=null && !here.Managed && a.Id is not ("orbit" or "bulba" or "noxis");
+        string action=mobile?"Выпуски  ↗":busy?"Подробнее":a.Discovered || a.AndroidOnly || (a.Id=="bulba" && !upgrade)?"Подробнее":
+            a.Id=="orbit"?"Выбрать":upgrade?external?"Подробнее":"Обновить":here!=null?"Открыть":"Установить";
+        var right=Btn(Text(action,13,Green,true),()=>{
+            if(mobile)Web(a);
+            else if(here!=null && !upgrade && !busy && a.Id is not ("orbit" or "bulba"))Run(here.Path);
+            else OpenDetails(a.Id);
+        });
+        right.Background=Ink(Accent);right.Margin=new Thickness(7,0,0,0);right.Padding=Pad(13,7);
+        Add(bottom,right,Dock.Right);
+        var caption=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
+        string version=mobile || a.AndroidOnly ? a.Id=="im"?"Android · Beta":a.Android!=null?"Android":"GitHub":
+            p!=null?(p.Preview && !p.Version.IsPrerelease?"Beta   ·   ":"")+p.Version.ToNormalizedString():here?.Version??(fetching && !a.Discovered?"Проверка…":"GitHub");
+        if(!mobile && !upgrade && here?.Version is {Length:>0} installedVersion)version=installedVersion;
+        caption.Children.Add(Text(version,12,!mobile && p?.Preview==true?Gold:Dim));
+        if(p!=null && !mobile && (here==null || upgrade || p.Version.ToNormalizedString()==here.Version))
+            caption.Children.Add(Text(SizeLabel(p.Bytes),11,Dim));
+        bottom.Children.Add(caption);tile.Children.Add(bottom);
         if(busy)Progress(a,tile);
-        else if(tab==3)tile.Children.Add(Copy(messages.GetValueOrDefault(a.Id)??"",13,Green));
-        else tile.Children.Add(caption);
-        var border=Box(tile,Surface,19,Pad(17,16));border.Margin=new Thickness(6);border.MinHeight=111;
-        border.Cursor=Cursors.Hand;border.BorderBrush=Ink("333D33");border.BorderThickness=new Thickness(1);
-        border.MouseEnter+=(_,_)=>border.BorderBrush=Ink("758969");
-        border.MouseLeave+=(_,_)=>border.BorderBrush=Ink("333D33");
-        border.MouseLeftButtonUp+=(_,e)=>{if(!right.IsMouseOver){OpenDetails(a.Id);e.Handled=true;}};
+        else if(tab==Downloads)tile.Children.Add(Copy(messages.GetValueOrDefault(a.Id)??"",13,Green));
+        var border=PanelCard(tile);border.Margin=new Thickness(7);
+        Pressable(border,()=>OpenDetails(a.Id));
         return border;
     }
     void Progress(AppInfo a,StackPanel group)
@@ -148,7 +234,7 @@ sealed partial class StoreWindow
     }
     void Details(AppInfo a)
     {
-        var back=Btn("←  "+pages[tab],()=>ShowTab(tab));back.HorizontalAlignment=HorizontalAlignment.Left;body.Children.Add(back);
+        var back=Btn("←  "+pages[tab],BackToList);back.HorizontalAlignment=HorizontalAlignment.Left;body.Children.Add(back);
         var group=new StackPanel();
         var header=new DockPanel();
         var icon=Logo(a.Id,72,a.Id=="orbit"?edition:null);icon.Margin=new Thickness(0,0,20,0);Add(header,icon);
@@ -156,22 +242,17 @@ sealed partial class StoreWindow
         desc.Children.Add(Text(a.Name,27,White,true));
         desc.Children.Add(Copy(a.Description));
         header.Children.Add(desc);group.Children.Add(header);
+        group.Children.Add(ProjectActions(a));
         var hero=Box(group,Surface,22,new Thickness(22));hero.Margin=new Thickness(0,16,0,0);body.Children.Add(hero);
-        if(a.Discovered){ProjectInfo(a,group);return;}
-        if(a.AndroidOnly){
-            group.Children.Add(TitleLine("Доступно на Android"));
-            group.Children.Add(Copy("Версии для Windows пока нет. Откройте Бульбу на телефоне или скопируйте ссылку на выпуск с APK."));
-            var links=new WrapPanel{Margin=new Thickness(0,18,0,0)};
-            links.Children.Add(Btn("Открыть выпуски  ↗",()=>Web(a),true));
-            var copied=Copy("",13,Green);
-            var copy=Btn("Скопировать ссылку",()=>{
-                try {Clipboard.SetText(a.Releases);copied.Text="Ссылка скопирована";}
-                catch(System.Runtime.InteropServices.COMException){copied.Text="Буфер обмена занят. Повторите попытку.";}
-            });
-            copy.Margin=new Thickness(8,0,0,0);links.Children.Add(copy);
-            group.Children.Add(links);group.Children.Add(copied);
+        if(a.Android!=null && (a.AndroidOnly || tab==Home && platform==2)){
+            group.Children.Add(TitleLine(a.Id=="im"?"ImLauncher Beta для Android":"Доступно на Android"));
+            group.Children.Add(Copy("Откройте Бульбу на телефоне или скопируйте ссылку на выпуски с APK."));
+            var links=new WrapPanel{Margin=new Thickness(0,16,0,0)};
+            links.Children.Add(CopyValue("Скопировать ссылку",a.Releases));
+            group.Children.Add(links);
             return;
         }
+        if(a.Discovered){ProjectInfo(a,group);return;}
         var here=Here(a);var busy=jobs.ContainsKey(a.Id);
         if(here!=null){ var status=Text((a.Id=="orbit"?Edition(here.Edition):"Установлено")+"   ·   "+here.Version,13,Green,true); status.Margin=new Thickness(0,16,0,0);group.Children.Add(status); }
         if(a.Id=="orbit"){
@@ -258,35 +339,46 @@ sealed partial class StoreWindow
         group.Children.Add(controls);
         if(messages.TryGetValue(a.Id,out var result))group.Children.Add(Copy(result,14,Green));
         if(errors.TryGetValue(a.Id,out var err))group.Children.Add(Copy(err,14,Gold));
-        body.Children.Add(TitleLine("О выпуске"));
-        if(selected!=null)body.Children.Add(Copy(selected.Notes.Length>0 ? selected.Notes : "Версия "+selected.Version.ToNormalizedString()+" для Windows x64"));
-        var link=Btn("Репозиторий  ↗",()=>Web(a));link.Margin=new Thickness(0,14,0,20);
-        link.HorizontalAlignment=HorizontalAlignment.Left;body.Children.Add(link);
+        if(selected!=null){
+            body.Children.Add(TitleLine("О выпуске "+selected.Version.ToNormalizedString()));
+            body.Children.Add(Copy(selected.Notes.Length>0 ? PlainNotes(selected.Notes) : "Версия для Windows x64"));
+            var link=Btn("Этот выпуск на GitHub  ↗",()=>Visit(a.Releases+"/tag/"+selected.Tag));link.Margin=new Thickness(0,14,0,20);
+            link.HorizontalAlignment=HorizontalAlignment.Left;body.Children.Add(link);
+        }
     }
     void Preferences()
     {
-        body.Children.Add(TitleLine("Установка приложений"));
-        body.Children.Add(Copy(library.Folder));
+        var setup=new StackPanel();
+        setup.Children.Add(Text("Установка приложений",18,White,true));
+        var folder=Copy(library.Folder);folder.Margin=new Thickness(0,8,0,0);
+        setup.Children.Add(folder);
         var choose=Btn("Изменить папку",()=>{
             var picker=new OpenFolderDialog{Title="Папка для новых установок"};
             if(picker.ShowDialog(this)!=true)return;
             library.Folder=picker.FolderName;Save();Render();
         });
-        choose.HorizontalAlignment=HorizontalAlignment.Left;choose.Margin=new Thickness(0,10,0,10);body.Children.Add(choose);
+        choose.HorizontalAlignment=HorizontalAlignment.Left;choose.Margin=new Thickness(0,10,0,10);setup.Children.Add(choose);
         void Flag(string label,bool value,Action<bool> apply,bool enabled=true)
         {
             var box=new CheckBox{Content=Text(label),IsEnabled=enabled,IsChecked=value,Margin=new Thickness(0,7,0,7)};
-            box.Click+=(_,_)=>{apply(box.IsChecked==true);Save();};body.Children.Add(box);
+            box.Click+=(_,_)=>{apply(box.IsChecked==true);Save();};setup.Children.Add(box);
         }
         Flag("Создавать ярлыки на рабочем столе",library.Desktop,v=>library.Desktop=v);
         Flag("Показывать тестовые версии",library.Preview,v=>{library.Preview=v;releases.Clear();_=Refresh();},!fetching);
-        body.Children.Add(Copy("ImLauncher пока доступен только в бета-версии. Для Orbit папка и ярлыки выбираются отдельно."));
+        setup.Children.Add(Copy("ImLauncher доступен в бета-версии. Папку и ярлыки для Orbit можно выбрать в его установщике.",13));
+        body.Children.Add(PanelCard(setup));
         body.Children.Add(TitleLine("Бульба для Windows"));
-        body.Children.Add(Tile(apps.Single(x=>x.Id=="bulba")));
+        var about=apps.Single(x=>x.Id=="bulba");
+        var current=Here(about);var row=new DockPanel();
+        var logo=Logo("bulba",43);logo.Margin=new Thickness(0,0,14,0);Add(row,logo);
+        Add(row,Btn(Library.Update(Latest(about),current)?"Обновить":"Подробнее",()=>OpenDetails(about.Id)),Dock.Right);
+        row.Children.Add(Text("Версия "+current?.Version,16,Green,true));
+        var card=PanelCard(row);card.Margin=new Thickness(0,0,0,12);body.Children.Add(card);
         body.Children.Add(Copy("Проверяем размер и контрольную сумму каждого файла по данным GitHub Releases. Установки запускаются только по вашему выбору.",13));
     }
     void Save(){try{library.Save();}catch(Exception e){MessageBox.Show(this,e.Message,Title);}}
-    void Web(AppInfo a,bool project=false){try{Process.Start(new ProcessStartInfo(project?"https://github.com/BYlbyshik/"+a.Repo:a.Releases){UseShellExecute=true});}catch(Exception e){MessageBox.Show(this,e.Message,Title);}}
+    void Web(AppInfo a)=>Visit(a.Releases);
+    void Visit(string url){try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}catch(Exception e){MessageBox.Show(this,e.Message,Title);}}
     void Run(string file){try{Library.Launch(file);}catch(Exception e){MessageBox.Show(this,e.Message,Title);}}
     void Remove(AppInfo a)
     {

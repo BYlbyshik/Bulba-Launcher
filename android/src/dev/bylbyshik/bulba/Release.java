@@ -54,9 +54,17 @@ final class Release {
     static Release parse(String repo, String glob, boolean preview, String tag, boolean prerelease,
                          String asset, String download, String hash, long size) {
         if (!repository(repo) || !apkPattern(glob) ||
-            tag==null || asset==null || preview!=prerelease || hash==null ||
+            tag==null || asset==null || hash==null ||
             !hash.matches("sha256:[0-9a-fA-F]{64}") || size<=0 || size>1024L*1024*1024) return null;
-        String prefix=preview || ("orbit-launcher".equals(repo) && tag.startsWith("android-"))?"android-":"v";
+        String prefix;
+        if ("ImLauncher".equals(repo)) {
+            // Its Android beta APK uses a numeric versionName. Only the filename carries "-beta".
+            if (preview || !prerelease) return null;
+            prefix="android-v";
+        } else {
+            if (preview!=prerelease) return null;
+            prefix=preview || ("orbit-launcher".equals(repo) && tag.startsWith("android-"))?"android-":"v";
+        }
         if (!tag.startsWith(prefix)) return null;
         String version=tag.substring(prefix.length()).toLowerCase(Locale.ROOT);
         if (!validVersion(version) || version.contains("-preview.")!=preview) return null;

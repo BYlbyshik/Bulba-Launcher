@@ -25,7 +25,7 @@ $classes="$work/classes"
 New-Item -ItemType Directory -Force -Path $classes,"$work/dex","$work/assets",([IO.Path]::GetDirectoryName($out))|Out-Null
 Copy-Item -LiteralPath "$PSScriptRoot/../catalog.json" -Destination "$work/assets/catalog.json"
 $catalog=Get-Content "$work/assets/catalog.json" -Raw|ConvertFrom-Json
-$expected=@('orbit','aura','boxes','sigil','bulba','noxis')
+$expected=@('orbit','aura','im','boxes','sigil','bulba','noxis')
 $listed=@($catalog.apps|Where-Object {$_.android}|ForEach-Object {$_.id})
 if(Compare-Object $expected $listed){throw 'Review Android package mappings and manifest queries for catalog changes.'}
 & javac -version
@@ -43,7 +43,7 @@ Copy-Item -LiteralPath "$PSScriptRoot/res" -Destination "$work/res" -Recurse
 Copy-Item -LiteralPath "$PSScriptRoot/AndroidManifest.xml" -Destination "$work/AndroidManifest.xml"
 Invoke-BulbaBuildTool "$tools/aapt2.exe" @('compile','--dir',"$work/res",'-o',"$work/res.zip")
 Invoke-BulbaBuildTool "$tools/aapt2.exe" @('link','-I',$android,"$work/res.zip",'-A',"$work/assets",'--manifest',"$work/AndroidManifest.xml",
-    '--min-sdk-version','26','--target-sdk-version','35','--version-code','10100','--version-name','1.1.0','-o',"$work/unsigned.apk")
+    '--min-sdk-version','26','--target-sdk-version','35','--version-code','10200','--version-name','1.2.0','-o',"$work/unsigned.apk")
 Invoke-BulbaBuildTool 'jar' @('uf',"$work/unsigned.apk",'-C',"$work/dex",'classes.dex')
 Invoke-BulbaBuildTool "$tools/zipalign.exe" @('-f','-P','16','4',"$work/unsigned.apk","$work/aligned.apk")
 if($Release){

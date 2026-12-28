@@ -122,43 +122,18 @@ static class Art
         var result=new DrawingImage(group);result.Freeze();return result;
     }
     internal static readonly DrawingImage Mascot=Picture(200,200,Potato);
-    static BitmapSource Friends()
+    internal static readonly BitmapSource Landscape=LoadCover();
+    static BitmapSource LoadCover()
     {
-        using var source=typeof(Art).Assembly.GetManifestResourceStream("Friends")!;
+        using var source=typeof(Art).Assembly.GetManifestResourceStream("Meadow")!;
         var image=new BitmapImage();
         image.BeginInit();
         image.CacheOption=BitmapCacheOption.OnLoad;
-        image.DecodePixelWidth=720;
         image.StreamSource=source;
         image.EndInit();
         image.Freeze();
         return image;
     }
-    internal static readonly DrawingImage Landscape=Picture(470,270,d=>
-    {
-        var glow=new RadialGradientBrush(Color("FFFFDB87"),Color("00FACB52"));
-        d.DrawEllipse(glow,null,new Point(303,148),240,188);
-        // Keep the decorative lights away from the copy on the left.
-        foreach(var (x,y,r) in new[]{(130,100,21),(101,150,9),(414,41,23),(394,23,9),(432,109,32),(192,48,31),(121,205,20),(146,67,10),(367,81,12),(324,249,51),(449,159,9)})
-        {
-            d.DrawEllipse(new RadialGradientBrush(Color("86FFF5B0"),Color("00FFAE4B")),null,new Point(x,y),r,r);
-        }
-        Shape(d,"M0 254 C193 142 288 255 479 166 L470 270 L0 270Z",Blend("6F8439","456332"));
-        Shape(d,"M0 270 Q62 195 210 219 C370 259 400 151 470 204 L470 270Z",Blend("556C32","38522A"));
-        foreach(var (x,y,s) in new[]{(151,57,.76),(102,143,.64),(395,51,1.1),(418,120,.5),(93,78,.4),(368,18,.4),(66,192,.39)})
-            Star(d,x,y,s);
-        foreach(var (x,y) in new[]{(129,89),(361,41),(202,42),(422,83),(90,147),(158,158),(401,162),(297,11)})
-            Disk(d,x,y,2.4,2.4,"F6E699");
-        d.DrawEllipse(new RadialGradientBrush(Color("B31D2B0D"),Color("0019290C")),null,new Point(274,247),183,22);
-        Heart(d,192,69,.81,-18);Heart(d,398,89,.63,18);
-        d.DrawImage(Friends(),new Rect(94,9,366,244));
-        foreach(var (x,y,angle) in new[]{(87,264,7),(439,263,-13),(456,246,4),(40,269,-18)})
-        {
-            d.PushTransform(new TranslateTransform(x,y));d.PushTransform(new RotateTransform(angle));
-            Shape(d,"M0 0 Q-34 -11 -34 -44 Q-4 -46 0 0 Q0 -42 25 -63 Q36 -22 0 0 Q23 -41 47 -25 Q36 -7 0 0 Z",Blend("CACE5C","577C32",90));
-            d.Pop();d.Pop();
-        }
-    });
     internal static void WriteIcon(string file)
     {
         int[] sizes=[16,20,24,32,40,48,64,96,128,256];

@@ -49,12 +49,13 @@ sealed partial class StoreWindow
                 foreach(var id in before.Keys.Where(id=>apps.All(a=>a.Id!=id))){
                     projectArt.Remove(id);releases.Remove(id);errors.Remove(id);messages.Remove(id);saved.Remove(id);
                 }
+                if(sourceApp!=null && !apps.Contains(sourceApp))CloseSource();
                 if(detail!=null && !apps.Any(a=>a.Id==detail)){detail=null;selected=null;}
                 if(detail!=null && apps.First(a=>a.Id==detail) is {Discovered:true} active){
                     selected=Latest(active);
                     _=CheckProject(active);
                 }
-                if(before.Count+fresh.Length>0 || discoveryWarning!=null)Render();
+                if(before.Count+fresh.Length>0 || discoveryWarning!=null || tab==Sources)Render();
             }
             if(!force && !apps.Any(a=>a.Discovered))await Show(await Task.Run(github.Cached));
             var projects=await Task.Run(()=>github.Discover(force,lifetime.Token));
@@ -65,7 +66,7 @@ sealed partial class StoreWindow
         }catch(Exception) when(!lifetime.IsCancellationRequested){
             discoveryWarning="Не удалось обновить список проектов. Доступен сохранённый каталог.";
             nextSync=DateTimeOffset.UtcNow.AddMinutes(10);
-            if(tab==0)Render();
+            if(tab is Home or Sources)Render();
         }catch(Exception) when(lifetime.IsCancellationRequested){}finally{discovering=false;}
     }
 
@@ -127,8 +128,6 @@ sealed partial class StoreWindow
         }
         if(messages.TryGetValue(id,out var result))group.Children.Add(Copy(result,14,Green));
         if(errors.TryGetValue(id,out var error))group.Children.Add(Copy(error,14,Gold));
-        Choice("Проект  ↗",()=>Web(app,true));
-        Choice("Выпуски  ↗",()=>Web(app));
         group.Children.Add(links);
     }
 

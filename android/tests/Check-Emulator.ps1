@@ -39,6 +39,25 @@ function Open-BulbaPage([string]$title){
     Invoke-BulbaAdb shell input tap $x $y
     Start-Sleep -Milliseconds 400
 }
+function Test-BulbaImLauncher {
+    $screen=Read-BulbaScreen
+    Assert-BulbaIcon $screen 'ImLauncher' 'ru.imcraft.imlauncher'
+    if(!$screen.SelectSingleNode("//node[@text='Beta']")){throw 'Missing ImLauncher beta badge'}
+    Open-BulbaPage 'ImLauncher'
+    $detail=Read-BulbaScreen
+    Assert-BulbaIcon $detail 'ImLauncher' 'ru.imcraft.imlauncher'
+    if(!$detail.SelectSingleNode("//node[@text='Beta']") -or !$detail.SelectSingleNode("//node[@text='Источник']")){
+        throw 'Missing Android ImLauncher details'
+    }
+    if($DiscoveryFixture){
+        if(!$detail.SelectSingleNode("//node[@text='0.3.1']") -or
+           !$detail.SelectSingleNode("//node[starts-with(@text,'Скачать') or @text='Открыть']")){
+            throw 'ImLauncher beta was not selected'
+        }
+        Save-BulbaScreen 'fixture-imlauncher'
+    }else{Save-BulbaScreen 'imlauncher'}
+    Open-BulbaPage 'Назад'
+}
 if($Serial -notmatch '^(emulator-|127\.0\.0\.1:)[0-9]+$' -or
    (Invoke-BulbaAdb shell getprop ro.kernel.qemu).Trim() -ne '1'){throw 'Only a disposable Android emulator is supported'}
 New-Item $Results -ItemType Directory -Force | Out-Null
@@ -53,7 +72,10 @@ if($DiscoveryFixture){
     }
     Save-BulbaScreen 'fixture-stable'
     Open-BulbaPage 'Назад'
-    Invoke-BulbaAdb shell input swipe 380 1390 380 335 590
+    Invoke-BulbaAdb shell input swipe 380 1390 380 650 620
+    Start-Sleep -Milliseconds 700
+    Test-BulbaImLauncher
+    Invoke-BulbaAdb shell input swipe 380 1280 380 750 520
     Start-Sleep -Milliseconds 700
     $discovered=Read-BulbaScreen
     Assert-BulbaIcon $discovered 'Луна' ''
@@ -98,15 +120,10 @@ if($catalog.SelectSingleNode("//node[@package='$package']").bounds -notmatch '\[
 $x=[int]($Matches[1]/2)
 $top=[int]([int]$Matches[2]*.18)
 $bottom=[int]([int]$Matches[2]*.83)
-Invoke-BulbaAdb shell input swipe $x $bottom $x $top 420
+Invoke-BulbaAdb shell input swipe $x $bottom $x ([int]($bottom*.47)) 620
 Start-Sleep -Milliseconds 700
-$desktop=Read-BulbaScreen
-Assert-BulbaIcon $desktop 'NOXIS' 'com.kgstudio.noxis'
-foreach($name in 'DiskScope','ImLauncher'){
-    Assert-BulbaIcon $desktop $name ''
-    if(!$desktop.SelectSingleNode("//node[@content-desc='Открыть $name на GitHub']")){throw "No project link for $name"}
-}
-Save-BulbaScreen 'windows'
+Test-BulbaImLauncher
+Assert-BulbaIcon (Read-BulbaScreen) 'NOXIS' 'com.kgstudio.noxis'
 Open-BulbaPage 'NOXIS'
 $noxis=Read-BulbaScreen
 Assert-BulbaIcon $noxis 'NOXIS' 'com.kgstudio.noxis'
@@ -116,8 +133,16 @@ if((Invoke-BulbaAdb shell getprop ro.product.cpu.abilist) -notmatch 'arm64-v8a')
 }
 Save-BulbaScreen 'noxis'
 Open-BulbaPage 'Назад'
-Invoke-BulbaAdb shell input swipe $x $top $x $bottom 420
-Start-Sleep -Milliseconds 700
+for($attempt=0;$attempt -lt 6;$attempt++){
+    $desktop=Read-BulbaScreen
+    if($desktop.SelectSingleNode("//node[@content-desc='Открыть DiskScope на GitHub']")){break}
+    Invoke-BulbaAdb shell input swipe $x $bottom $x $top 420
+    Start-Sleep -Milliseconds 700
+}
+Assert-BulbaIcon $desktop 'DiskScope' ''
+if(!$desktop.SelectSingleNode("//node[@content-desc='Открыть DiskScope на GitHub']")){throw 'Missing DiskScope project link'}
+Save-BulbaScreen 'windows'
+Open-BulbaPage 'Каталог'
 Open-BulbaPage 'Orbit'
 $editions=Read-BulbaScreen
 foreach($name in 'Orbit Complete','Orbit Mobile','Orbit Messenger') {
@@ -140,7 +165,7 @@ if(!$aura.SelectSingleNode("//node[@text='Источник']")){throw 'Missing s
 Save-BulbaScreen 'aura'
 Open-BulbaPage 'Назад'
 Open-BulbaPage 'Установлено'
-if(!(Read-BulbaScreen).SelectSingleNode("//node[starts-with(@text,'Установлено') and contains(@text,'1.1.0')]")){throw 'Missing installed version'}
+if(!(Read-BulbaScreen).SelectSingleNode("//node[starts-with(@text,'Установлено') and contains(@text,'1.2.0')]")){throw 'Missing installed version'}
 Save-BulbaScreen 'installed'
 Open-BulbaPage 'О Бульбе'
 if(!(Read-BulbaScreen).SelectSingleNode("//node[@text='Bulba-Launcher']")){throw 'Missing Bulba details'}

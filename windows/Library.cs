@@ -60,7 +60,7 @@ sealed class Library
     internal Installed? Find(string id)
     {
         const string keyPath=@"Software\Microsoft\Windows\CurrentVersion\Uninstall";
-        if(id=="bulba") return new(Environment.ProcessPath!,Version(Environment.ProcessPath!,"1.1.0"),false);
+        if(id=="bulba") return new(Environment.ProcessPath!,Version(Environment.ProcessPath!,"1.2.0"),false);
         if(id=="noxis"){
             if(testing)return null;
             using var k=Registry.CurrentUser.OpenSubKey(keyPath+@"\NOXIS_is1");

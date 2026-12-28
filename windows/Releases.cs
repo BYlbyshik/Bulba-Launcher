@@ -11,7 +11,8 @@ namespace Bulba;
 
 sealed record AppInfo(string Id,string Repo,string Name,string Description,string? Windows,string? Android)
 {
-    internal string Releases => $"https://github.com/BYlbyshik/{Repo}/releases";
+    internal string Source => $"https://github.com/BYlbyshik/{Repo}";
+    internal string Releases => Source+"/releases";
     internal bool Preview => Id=="im";
     internal bool Discovered => Id.StartsWith("repo:",StringComparison.Ordinal);
     internal bool AndroidOnly => Windows==null;
@@ -26,6 +27,7 @@ sealed record AppInfo(string Id,string Repo,string Name,string Description,strin
 sealed record Package(string Name,string Tag,SemanticVersion Version,long Bytes,string Hash,Uri Link,string Notes,bool Preview)
 {
     internal Package? AuraInstaller { get; init; }
+    internal DateTimeOffset? Published { get; init; }
     public override string ToString() => Version.ToNormalizedString()+(Preview && !Version.IsPrerelease ? " · Preview" : "");
 }
 
@@ -36,7 +38,7 @@ static class Releases
     {
         var client=new HttpClient(new HttpClientHandler {AllowAutoRedirect=false,UseCookies=false,AutomaticDecompression=DecompressionMethods.GZip})
             { Timeout=TimeSpan.FromSeconds(30), MaxResponseContentBufferSize=5*1024*1024 };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Bulba-Launcher/1.1.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Bulba-Launcher/1.2.0");
         return client;
     }
     static bool Match(string file,string pattern)
@@ -74,7 +76,10 @@ static class Releases
                 string url=asset.GetProperty("browser_download_url").GetString()!;
                 if(url!=app.Releases+"/download/"+tag+"/"+name) continue;
                 var notes=release.TryGetProperty("body",out var raw)? raw.GetString()??"" : "";
-                var package=new Package(name,tag,version,bytes,hash[7..],new Uri(url),notes[..Math.Min(notes.Length,5000)],preview);
+                var package=new Package(name,tag,version,bytes,hash[7..],new Uri(url),notes[..Math.Min(notes.Length,5000)],preview){
+                    Published=release.TryGetProperty("published_at",out var date) && date.ValueKind==JsonValueKind.String &&
+                              date.TryGetDateTimeOffset(out var stamp) ? stamp : null
+                };
                 if(full)installer=package;else portable=package;
             }
             if(portable!=null)packages.Add(portable with {AuraInstaller=installer});

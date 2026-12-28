@@ -22,16 +22,8 @@ static class Program
                 File.WriteAllText(log,"");
                 void Pass(string name)=>File.AppendAllText(log,"PASS "+name+Environment.NewLine);
                 if(args is ["--check-feed"]){
-                    var items=AppInfo.Read();
-                    var discovered=Task.Run(()=>new GitHubCatalog(Path.Combine(Path.GetTempPath(),"bulba-index-"+Guid.NewGuid().ToString("N"))).Discover(true,default)).GetAwaiter().GetResult();
-                    Pass("GitHub public projects: "+items.Length+" built in, "+discovered.Length+" discovered");
-                    foreach(var a in items){
-                        if(a.AndroidOnly){Pass(a.Id+" Android-only, no PC download");continue;}
-                        var files=Task.Run(()=>Releases.List(a,false,default)).GetAwaiter().GetResult();
-                        if(files.Length==0 && a.Id!="bulba")throw new Exception(a.Name+" no packages");
-                        if(a.Id=="aura" && files.FirstOrDefault()?.AuraInstaller==null)throw new Exception("AURA full setup missing");
-                        Pass(a.Id+" "+files.FirstOrDefault()?.Name+" "+files.FirstOrDefault()?.AuraInstaller?.Name);
-                    }
+                    Library.Isolate();
+                    new StoreWindow(true).Feed(Pass);
                     return 0;
                 }
                 if(args is ["--check-install"]){
@@ -60,6 +52,7 @@ static class Program
                     return 0;
                 }
                 Task.Run(()=>CatalogChecks.Run(Pass)).GetAwaiter().GetResult();
+                Task.Run(()=>SourceReader.Checks(Pass)).GetAwaiter().GetResult();
                 Checks(Pass);
                 var window=new StoreWindow(true);
                 window.Screens(Pass);
@@ -101,10 +94,10 @@ static class Program
         var a=AppInfo.Read().Single(x=>x.Id=="disk");
         byte[] bytes=[5,7,9,13];
         string hash=Convert.ToHexString(SHA256.HashData(bytes));
-        var data=System.Text.Json.JsonSerializer.Serialize(new[]{new{tag_name="v1.3.0",draft=false,prerelease=false,assets=new[]{
+        var data=System.Text.Json.JsonSerializer.Serialize(new[]{new{tag_name="v1.3.0",draft=false,prerelease=false,published_at="2026-01-02T03:04:05Z",assets=new[]{
             new{name="DiskScope.exe",size=4,digest="sha256:"+hash,browser_download_url=a.Releases+"/download/v1.3.0/DiskScope.exe"}}}});
         var p=Releases.Parse(a,data,false).Single();
-        if(Releases.Parse(a,data.Replace("github.com","github.local"),false).Length>0 ||
+        if(p.Published?.Day!=2 || Releases.Parse(a,data.Replace("github.com","github.local"),false).Length>0 ||
             Releases.Parse(a,data.Replace(hash,"abc"),false).Length>0 ||
             Releases.Parse(a,data.Replace("prerelease\":false","prerelease\":true"),false).Length>0)throw new Exception("Feed selection");
         pass("Owner, asset, digest and channel");
@@ -144,36 +137,89 @@ static class Program
 }
 sealed partial class StoreWindow
 {
+    void Capture(string name,int w,int h,Action<string> pass){
+        fitForTest!(w,h);
+        root.Width=w;root.Height=h;
+        root.Measure(new Size(w,h));root.Arrange(new Rect(0,0,w,h));root.UpdateLayout();
+        var render=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
+        var view=new DrawingVisual();
+        using(var drawing=view.RenderOpen()){
+            drawing.DrawRectangle(InkBg(),null,new Rect(0,0,w,h));
+            drawing.DrawRectangle(new VisualBrush(root){Stretch=Stretch.None, AlignmentX=AlignmentX.Left,AlignmentY=AlignmentY.Top},null,new Rect(0,0,w,h));
+        }
+        render.Render(view);
+        var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(render));
+        using var output=File.Create(name+".png");png.Save(output);
+        pass(name);
+    }
+
+    internal void Feed(Action<string> Pass)
+    {
+        var items=apps;
+        var discovered=Task.Run(()=>github.Discover(true,default)).GetAwaiter().GetResult();
+        Pass("GitHub public projects: "+items.Length+" built in, "+discovered.Length+" discovered");
+        var bulba=items.Single(a=>a.Id=="bulba");
+        var reader=sourceReader;
+        var root=reader.Read(bulba,"",default).GetAwaiter().GetResult();
+        if(!root.Entries.Any(e=>e.Name=="README.md") || string.IsNullOrEmpty(reader.Read(bulba,"README.md",default).GetAwaiter().GetResult().Text))
+            throw new Exception("Public repository contents unavailable");
+        Pass("GitHub repository listing and README");
+        foreach(var a in items){
+            if(a.AndroidOnly){Pass(a.Id+" Android-only, no PC download");continue;}
+            var files=Task.Run(()=>Releases.List(a,false,default)).GetAwaiter().GetResult();
+            releases[a.Id]=files;
+            if(files.Length==0 && a.Id!="bulba")throw new Exception(a.Name+" no packages");
+            if(a.Id=="aura" && files.FirstOrDefault()?.AuraInstaller==null)throw new Exception("AURA full setup missing");
+            Pass(a.Id+" "+files.FirstOrDefault()?.Name+" "+files.FirstOrDefault()?.AuraInstaller?.Name);
+        }
+        foreach(var p in discovered)projectArt[p.App.Id]=github.Icon(p) is {} icon?icon:Monogram(p.Repo);
+        apps=[..apps,..discovered.Select(p=>p.App)];
+        installed["bulba"]=library.Find("bulba");
+        ShowTab(Home);Capture("live-catalog",1520,845,Pass);
+        ShowTab(Sources);Capture("live-sources",1110,800,Pass);
+        OpenSource(bulba);listing=root;Render();Capture("live-files",960,740,Pass);
+        ShowTab(History);Capture("live-history",1180,800,Pass);
+    }
     internal void Screens(Action<string> pass)
     {
+        if(Summary("[APK](https://example.com)\n\n## **Выпуск** с [текстом](https://example.com)")!="Выпуск с текстом")
+            throw new Exception("Release summary");
+        pass("Release summary without Markdown download links");
         foreach(var a in apps){
             if(a.AndroidOnly)continue;
-            string tag=a.Id switch{"noxis"=>"0.11.5","orbit"=>"3.0.14","im"=>"0.2.0-beta.23","boxes"=>"1.4.0","disk"=>"1.3.0","aura"=>"0.3.11",_=>"1.1.0"};
+            string tag=a.Id switch{"noxis"=>"0.11.5","orbit"=>"3.0.14","im"=>"0.2.0-beta.23","boxes"=>"1.4.0","disk"=>"1.3.0","aura"=>"0.3.11",_=>"1.2.0"};
             int size=a.Id switch{"noxis"=>260682340,"orbit"=>95300000,"im"=>42167232,"boxes"=>74558363,"disk"=>348825,"aura"=>110987259,_=>74500000};
             releases[a.Id]=[new(a.Name,"v"+tag,SemanticVersion.Parse(tag),size,"",new Uri(a.Releases),"",a.Preview)];
         }
-        void Capture(string name,int w,int h){
-            fitForTest!(w);
-            root.Width=w;root.Height=h;
-            root.Measure(new Size(w,h));root.Arrange(new Rect(0,0,w,h));root.UpdateLayout();
-            var render=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
-            var view=new DrawingVisual();
-            using(var drawing=view.RenderOpen()){
-                drawing.DrawRectangle(InkBg(),null,new Rect(0,0,w,h));
-                drawing.DrawRectangle(new VisualBrush(root){Stretch=Stretch.None, AlignmentX=AlignmentX.Left,AlignmentY=AlignmentY.Top},null,new Rect(0,0,w,h));
-            }
-            render.Render(view);
-            var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(render));
-            using var output=File.Create(name+".png");png.Save(output);
-            pass(name);
-        }
-        installed["bulba"]=new("Bulba-Launcher.exe","1.1.0",false);
-        ShowTab(0);Capture("catalog",1160,910);
+        void Capture(string name,int w,int h)=>this.Capture(name,w,h,pass);
+        installed["bulba"]=new("Bulba-Launcher.exe","1.2.0",false);
+        ShowTab(Home);Capture("catalog",1230,880);
+        Capture("wide",1550,880);
+        var im=apps.Single(a=>a.Id=="im");
+        platform=2;Render();
+        if(!OnPlatform(im) || apps.Where(OnPlatform).Any(a=>a.Id=="disk"))throw new Exception("Android filter");
+        Capture("android-filter",1160,820);
+        OpenDetails("im");Capture("android-detail",736,620);BackToList();
+        platform=1;Render();
+        if(!OnPlatform(im) || apps.Where(OnPlatform).Any(a=>a.Id=="sigil"))throw new Exception("Windows filter");
+        ShowTab(Sources);Capture("sources",1120,790);
+        OpenSource(im);
+        listing=new([new("android",true,0),new("README.md",false,3943)],null);Render();
+        Capture("files",890,620);
+        OpenSource(im,"README.md");listing=new([],"# ImLauncher\n\nТестовый файл");Render();Capture("readme",736,620);
+        SourceBack();SourceBack();
+        if(tab!=Sources || sourceApp!=null)throw new Exception("Source navigation");
+        ShowTab(History);Capture("history",1160,740);
+        OpenDetails("im",Latest(im));BackToList();
+        if(tab!=History || detail!=null)throw new Exception("Release navigation");
+        pass("Platform filters, source browser, release navigation");
+        ShowTab(Home);
         OpenDetails("sigil");Capture("sigil",880,620);
         OpenDetails("noxis");Capture("noxis",880,620);
         OpenDetails("orbit");Capture("editions",1160,730);
         edition="messenger";Render();Capture("messenger",736,720);
         Width=736;ShowTab(0);Capture("compact",736,720);
+        Capture("minimum",644,446);Capture("short",1120,446);
         ShowTab(4);Capture("settings",736,620);
         ShowTab(3);Capture("rest",736,620);
         // Fixture kept inside the offline layout test, never shown to real users.
@@ -183,6 +229,9 @@ sealed partial class StoreWindow
         releases[sample.Id]=[new("Luna-1.0.0.exe","v1.0.0",SemanticVersion.Parse("1.0.0"),3410000,"",new Uri(sample.Releases),"",false)];
         ShowTab(0);search.Text="Луна";Capture("project-search",736,620);
         OpenDetails(sample.Id);Capture("project",736,620);
+        BackToList();if(search.Text!="Луна" || !Matches(sample) || Matches(im))throw new Exception("Search navigation");
+        ShowTab(Sources);if(search.Text.Length>0)throw new Exception("Stale search");
+        pass("Back preserves the search query and changing sections clears it");
     }
     static Brush InkBg()=>Art.Ink(Bg);
 }

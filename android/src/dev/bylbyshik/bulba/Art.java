@@ -32,6 +32,7 @@ final class Art extends View {
         float wide=w/s;
         switch(kind){
             case "aura":aura(c,wide);break;
+            case "im":imLauncher(c,wide);break;
             case "noxis":noxis(c,wide);break;
             case "boxes":boxes(c,wide);break;
             case "sigil":sigil(c,wide);break;
@@ -76,6 +77,30 @@ final class Art extends View {
         color(0xffFFF4B1);c.drawCircle(23,46,2,p);
         c.restore();
         if(banner){gradient(0xff2e254a,0x002e254a,wide*.75f,0);c.drawRect(0,0,wide,120,p);}
+    }
+    private void imLauncher(Canvas c,float wide){
+        gradient(0xff092c2b,0xff086453,wide,120);c.drawRect(0,0,wide,120,p);
+        stars(c,wide,(int)(wide*.24f));
+        float x=banner?wide-84:wide/2;
+        c.save();c.translate(x,60);
+        color(Color.WHITE);
+        p.setShader(new RadialGradient(0,0,100,0xCC0CDDA2,0x00012E28,Shader.TileMode.CLAMP));
+        c.drawCircle(0,0,100,p);
+        for(int i=1;i<=3;i++){
+            float w=48+i*19;
+            line(0x5465FFC7,.85f);c.drawPath(polygon(0,-w*.58f,w,0,0,w*.58f,-w,0),p);
+        }
+        crystal(c,-58,17,.29f);crystal(c,54,-22,.36f);crystal(c,0,0,1);
+        c.restore();
+        if(banner){gradient(0xff0a2826,0x000a2826,wide*.85f,0);c.drawRect(0,0,wide,120,p);}
+    }
+    private void crystal(Canvas c,float x,float y,float scale){
+        c.save();c.translate(x,y);c.scale(scale,scale);
+        color(0xffb6ffda);c.drawPath(polygon(0,-44,-34,0,0,-12),p);
+        color(0xff59ffc2);c.drawPath(polygon(0,-44,34,0,0,-12),p);
+        color(0xff00c781);c.drawPath(polygon(-34,0,0,-12,0,44),p);
+        color(0xff008c69);c.drawPath(polygon(34,0,0,-12,0,44),p);
+        c.restore();
     }
     private void noxis(Canvas c,float wide){
         gradient(0xff171532,0xff12122B,wide,120);c.drawRect(0,0,wide,120,p);

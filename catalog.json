@@ -21,7 +21,8 @@
       "repo": "ImLauncher",
       "name": "ImLauncher",
       "description": "Игровые сборки, моды и серверы Minecraft.",
-      "windows": "ImLauncher-*-Windows-x64.zip"
+      "windows": "ImLauncher-*-Windows-x64.zip",
+      "android": "ImLauncher-Android-*-beta.apk"
     },
     {
       "id": "noxis",

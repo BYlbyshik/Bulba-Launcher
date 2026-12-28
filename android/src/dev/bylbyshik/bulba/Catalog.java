@@ -87,6 +87,7 @@ final class Catalog {
                     apps.add(new App("stable",repo,"Orbit Classic","Обновление прежнего Orbit Mobile без переноса профиля.",pkg,"Orbit-Mobile.apk",false));
                     continue;
                 case "aura":pkg="app.aura.music";break;
+                case "im":pkg="ru.imcraft.imlauncher";break;
                 case "noxis":pkg="com.kgstudio.noxis";break;
                 case "sigil":pkg="dev.sigil.android";break;
                 case "boxes":pkg="inventory.boxes";break;
@@ -112,7 +113,7 @@ final class Catalog {
     static HttpsURLConnection connect(URL url) throws IOException {
         HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
         c.setInstanceFollowRedirects(false);
-        c.setRequestProperty("User-Agent","Bulba-Launcher/1.1.0 Android");
+        c.setRequestProperty("User-Agent","Bulba-Launcher/1.2.0 Android");
         c.setRequestProperty("Accept-Encoding","identity");
         c.setConnectTimeout(12000);
         c.setReadTimeout(25000);
