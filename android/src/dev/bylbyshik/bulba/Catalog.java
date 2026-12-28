@@ -19,6 +19,21 @@ final class Catalog {
     static final class App {
         final String id, repo, name, about, packageId, glob;
         final boolean preview;
+        android.graphics.Bitmap artwork;
+        boolean discovered(){return id.startsWith("repo:");}
+        boolean onStable(){
+            return Release.validVersion(installed) && !installed.toLowerCase(java.util.Locale.ROOT).contains("-preview.");
+        }
+        boolean previewLabel(){return preview && !onStable() && (release==null || release.version.contains("-preview."));}
+        String stableAsset(){
+            switch(id){
+                case "complete":return "Orbit-Complete.apk";
+                case "assistant":return "Orbit-Assistant.apk";
+                case "messenger":return "Orbit-Messenger.apk";
+                case "stable":return "Orbit-Classic.apk";
+                default:return null;
+            }
+        }
         Release release;
         String error, installed;
         long installedAt;
@@ -26,9 +41,9 @@ final class Catalog {
         App(String id,String repo,String name,String about,String packageId,String glob,boolean preview) {
             this.id=id;this.repo=repo;this.name=name;this.about=about;this.packageId=packageId;this.glob=glob;this.preview=preview;
         }
-        boolean windowsOnly(){return packageId==null;}
+        boolean windowsOnly(){return packageId==null && !discovered();}
         boolean supported(){
-            if(windowsOnly())return false;
+            if(packageId==null)return false;
             if("boxes".equals(id))return Build.VERSION.SDK_INT>=28;
             if("noxis".equals(id))return java.util.Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a");
             return true;
@@ -37,7 +52,7 @@ final class Catalog {
         boolean hasUpdate(){return supported() && release!=null && Release.validVersion(installed) && Release.compare(release.version,installed)>0;}
         boolean canInstall(){return supported() && release!=null && (!installed() || hasUpdate());}
         void inspect(PackageManager pm) {
-            if(windowsOnly())return;
+            if(packageId==null)return;
             try {
                 PackageInfo info=pm.getPackageInfo(packageId,0);
                 installed=info.versionName==null?"":info.versionName;
@@ -69,7 +84,7 @@ final class Catalog {
                     apps.add(new App("complete",repo,"Orbit Complete","Управление компьютером, чаты, звонки и сеть в одном приложении.",pkg+".preview",glob,true));
                     apps.add(new App("assistant",repo,"Orbit Mobile","Пульт для вашего ПК. Приложения, музыка и показатели системы.",pkg+".assistant.preview","Orbit-Assistant-*.apk",true));
                     apps.add(new App("messenger",repo,"Orbit Messenger","Чаты, звонки и показ экрана без привязки к ПК.",pkg+".messenger.preview","Orbit-Messenger-*.apk",true));
-                    apps.add(new App("stable",repo,"Orbit Mobile","Сохраняет ваш профиль стабильной версии Orbit Mobile.",pkg,"Orbit-Mobile.apk",false));
+                    apps.add(new App("stable",repo,"Orbit Classic","Обновление прежнего Orbit Mobile без переноса профиля.",pkg,"Orbit-Mobile.apk",false));
                     continue;
                 case "aura":pkg="app.aura.music";break;
                 case "noxis":pkg="com.kgstudio.noxis";break;
@@ -94,27 +109,41 @@ final class Catalog {
         return new String(body.toByteArray(),StandardCharsets.UTF_8);
     }
 
-    private static HttpsURLConnection connect(URL url) throws IOException {
+    static HttpsURLConnection connect(URL url) throws IOException {
         HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
         c.setInstanceFollowRedirects(false);
-        c.setRequestProperty("User-Agent","Bulba-Launcher/1.0.2 Android");
+        c.setRequestProperty("User-Agent","Bulba-Launcher/1.1.0 Android");
         c.setRequestProperty("Accept-Encoding","identity");
         c.setConnectTimeout(12000);
         c.setReadTimeout(25000);
         return c;
     }
 
+    // A conservative local budget for public API calls. APK downloads and raw files are separate.
+    static synchronized void apiRequest(SharedPreferences prefs) throws IOException{
+        long now=System.currentTimeMillis(),start=prefs.getLong("limit:time",0);
+        int count=prefs.getInt("limit:requests",0);
+        if(now<start || now-start>=3600000){start=now;count=0;}
+        if(count>=48)throw new IOException("GitHub · достигнут лимит проверок. Повторите позже.");
+        prefs.edit().putLong("limit:time",start).putInt("limit:requests",count+1).apply();
+    }
+
     static String releases(Context context,String repo,boolean force) throws IOException,JSONException {
         SharedPreferences cache=context.getSharedPreferences("public_releases",Context.MODE_PRIVATE);
-        long age=System.currentTimeMillis()-cache.getLong(repo+"-time",0);
-        String previous=cache.getString(repo,null);
+        if(!Release.repository(repo))throw new IOException("Недопустимый адрес проекта.");
+        long age=System.currentTimeMillis()-cache.getLong("time:"+repo,0);
+        String previous=cache.getString("assets:"+repo,null);
         if(!force && age>=0 && age<3600000 && previous!=null)return previous;
+        apiRequest(context.getSharedPreferences("project_index",Context.MODE_PRIVATE));
         URL url=new URL("https://api.github.com/repos/"+Release.OWNER+"/"+repo+"/releases?per_page=100");
         HttpsURLConnection connection=connect(url);
         try {
             connection.setRequestProperty("Accept","application/vnd.github+json");
             int status=connection.getResponseCode();
-            if(status==404)return "[]";
+            if(status==404){
+                cache.edit().putString("assets:"+repo,"[]").putLong("time:"+repo,System.currentTimeMillis()).apply();
+                return "[]";
+            }
             if(status==403 || status==429)throw new IOException("GitHub ограничил запросы. Проверьте позже.");
             if(status!=200)throw new IOException("GitHub недоступен ("+status+").");
             String body;
@@ -134,21 +163,29 @@ final class Catalog {
                 }
             }
             String text=result.toString();
-            cache.edit().putString(repo,text).putLong(repo+"-time",System.currentTimeMillis()).apply();
+            if(text.length()>262144)throw new IOException("Слишком большой список выпусков.");
+            cache.edit().putString("assets:"+repo,text).putLong("time:"+repo,System.currentTimeMillis()).apply();
             return text;
         } finally { connection.disconnect(); }
     }
 
     static Release choose(App app,String text) throws JSONException {
         JSONArray releases=new JSONArray(text);
-        Release latest=null;
+        Release latest=null,stable=null;
         for(int i=0;i<releases.length();i++){
             JSONObject row=releases.getJSONObject(i);
             Release candidate=Release.parse(app.repo,app.glob,app.preview,row.getString("tag"),row.getBoolean("preview"),
                     row.getString("name"),row.getString("url"),row.getString("digest"),row.getLong("size"));
             if(candidate!=null && (latest==null || Release.compare(candidate.version,latest.version)>0))latest=candidate;
+            if(app.stableAsset()!=null){
+                Release promoted=Release.parse(app.repo,app.stableAsset(),false,row.getString("tag"),row.getBoolean("preview"),
+                    row.getString("name"),row.getString("url"),row.getString("digest"),row.getLong("size"));
+                if(promoted!=null && (stable==null || Release.compare(promoted.version,stable.version)>0))stable=promoted;
+            }
         }
-        return latest;
+        // A missing stable APK must not switch an existing stable profile back to Preview.
+        if(stable!=null)return stable;
+        return app.preview && app.onStable()?null:latest;
     }
 
     static void clean(Context context) {

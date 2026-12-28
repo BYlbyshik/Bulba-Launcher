@@ -3,11 +3,13 @@
 param(
     [Parameter(Mandatory)][string]$Serial,
     [int]$AdbPort=5037,
+    [switch]$DiscoveryFixture,
     [string]$Adb=(Join-Path $env:LOCALAPPDATA 'Android/Sdk/platform-tools/adb.exe'),
     [string]$Apk=(Join-Path $PSScriptRoot '../build/Bulba-Launcher.apk'),
     [string]$Results=(Join-Path $PSScriptRoot '../build/checks')
 )
 $ErrorActionPreference='Stop'
+$package=if($DiscoveryFixture){'dev.bylbyshik.bulba.fixture'}else{'dev.bylbyshik.bulba'}
 function Invoke-BulbaAdb{
     & $Adb -P $AdbPort -s $Serial @args
     if($LASTEXITCODE){throw "adb command failed ($LASTEXITCODE)"}
@@ -15,7 +17,7 @@ function Invoke-BulbaAdb{
 function Read-BulbaScreen {
     Invoke-BulbaAdb shell uiautomator dump /data/local/tmp/bulba-ui.xml | Out-Null
     $doc=[xml]((Invoke-BulbaAdb shell cat /data/local/tmp/bulba-ui.xml) -join '')
-    if(!$doc.SelectNodes("//node[@package='dev.bylbyshik.bulba']").Count){throw 'Bulba is not visible'}
+    if(!$doc.SelectNodes("//node[@package='$package']").Count){throw 'Bulba is not visible'}
     return $doc
 }
 function Assert-BulbaIcon([xml]$screen,[string]$name,[string]$packageId) {
@@ -40,6 +42,46 @@ function Open-BulbaPage([string]$title){
 if($Serial -notmatch '^(emulator-|127\.0\.0\.1:)[0-9]+$' -or
    (Invoke-BulbaAdb shell getprop ro.kernel.qemu).Trim() -ne '1'){throw 'Only a disposable Android emulator is supported'}
 New-Item $Results -ItemType Directory -Force | Out-Null
+if($DiscoveryFixture){
+    $fixtureApk=(Resolve-Path "$PSScriptRoot/../build/DiscoveryFixture.apk").Path
+    Invoke-BulbaAdb install -r -t $fixtureApk
+    Invoke-BulbaAdb shell am start -W -S -n dev.bylbyshik.bulba.fixture/dev.bylbyshik.bulba.BulbaActivity
+    Start-Sleep -Seconds 3
+    Open-BulbaPage 'Orbit'
+    if((Read-BulbaScreen).SelectNodes("//node[starts-with(@text,'3.0.15') or contains(@text,'→  3.0.15')]").Count -ne 4){
+        throw 'Stable release does not match all four profiles'
+    }
+    Save-BulbaScreen 'fixture-stable'
+    Open-BulbaPage 'Назад'
+    Invoke-BulbaAdb shell input swipe 380 1390 380 335 590
+    Start-Sleep -Milliseconds 700
+    $discovered=Read-BulbaScreen
+    Assert-BulbaIcon $discovered 'Луна' ''
+    Assert-BulbaIcon $discovered 'Samples' ''
+    foreach($title in 'Луна','Samples','Справочник'){
+        if($discovered.SelectNodes("//node[@text='$title']").Count -ne 1){throw "Missing or duplicate fixture $title"}
+    }
+    if(!$discovered.SelectSingleNode("//node[@content-desc='Проект Handbook']")){throw 'Missing initials fallback'}
+    if($discovered.SelectSingleNode("//node[@text='Other' or @text='Private' or @text='aura' or starts-with(@text,'Skipped')]")){
+        throw 'Unexpected hidden project'
+    }
+    Save-BulbaScreen 'fixture-catalog'
+    Open-BulbaPage 'Луна'
+    $moon=Read-BulbaScreen
+    if(!$moon.SelectSingleNode("//node[starts-with(@text,'Скачать')]") -or !$moon.SelectSingleNode("//node[@text='1.2.3']")){
+        throw 'Manifest-backed install not offered'
+    }
+    Save-BulbaScreen 'fixture-apk'
+    Open-BulbaPage 'Назад'
+    Open-BulbaPage 'Справочник'
+    $handbook=Read-BulbaScreen
+    if($handbook.SelectSingleNode("//node[starts-with(@text,'Скачать')]") -or !$handbook.SelectSingleNode("//node[starts-with(@text,'Все выпуски на GitHub')]")){
+        throw 'Unsafe manifest accepted or release link missing'
+    }
+    Save-BulbaScreen 'fixture-links'
+    'PASS synthetic owner, pagination, duplicate, private, fork, icon paths, APK manifest, website fallback and stable migration'
+    return
+}
 Invoke-BulbaAdb install -r (Resolve-Path $Apk).Path
 Invoke-BulbaAdb shell am start -W -S -n dev.bylbyshik.bulba/.BulbaActivity
 Start-Sleep -Seconds 4
@@ -52,7 +94,7 @@ Assert-BulbaIcon $catalog 'AURA' 'app.aura.music'
 Assert-BulbaIcon $catalog 'Коробки' 'inventory.boxes'
 Assert-BulbaIcon $catalog 'SIGIL' 'dev.sigil.android'
 Save-BulbaScreen 'catalog'
-if($catalog.SelectSingleNode("//node[@package='dev.bylbyshik.bulba']").bounds -notmatch '\[0,0\]\[(\d+),(\d+)\]'){throw 'Unknown screen bounds'}
+if($catalog.SelectSingleNode("//node[@package='$package']").bounds -notmatch '\[0,0\]\[(\d+),(\d+)\]'){throw 'Unknown screen bounds'}
 $x=[int]($Matches[1]/2)
 $top=[int]([int]$Matches[2]*.18)
 $bottom=[int]([int]$Matches[2]*.83)
@@ -83,9 +125,9 @@ foreach($name in 'Orbit Complete','Orbit Mobile','Orbit Messenger') {
 }
 Assert-BulbaIcon $editions 'Orbit Complete' 'dev.orbit.launcher.mobile.preview'
 Assert-BulbaIcon $editions 'Orbit Mobile' 'dev.orbit.launcher.mobile.assistant.preview'
-Assert-BulbaIcon $editions 'Orbit Mobile' 'dev.orbit.launcher.mobile'
+Assert-BulbaIcon $editions 'Orbit Classic' 'dev.orbit.launcher.mobile'
 Assert-BulbaIcon $editions 'Orbit Messenger' 'dev.orbit.launcher.mobile.messenger.preview'
-if($editions.SelectNodes("//node[starts-with(@content-desc,'Значок Orbit Mobile ')]").Count -ne 2){throw 'Expected both Mobile editions'}
+if($editions.SelectNodes("//node[starts-with(@content-desc,'Значок Orbit ')]").Count -ne 4){throw 'Expected all four editions'}
 Save-BulbaScreen 'orbit'
 Open-BulbaPage 'Orbit Messenger'
 Assert-BulbaIcon (Read-BulbaScreen) 'Orbit Messenger' 'dev.orbit.launcher.mobile.messenger.preview'
@@ -98,13 +140,14 @@ if(!$aura.SelectSingleNode("//node[@text='Источник']")){throw 'Missing s
 Save-BulbaScreen 'aura'
 Open-BulbaPage 'Назад'
 Open-BulbaPage 'Установлено'
-if(!(Read-BulbaScreen).SelectSingleNode("//node[starts-with(@text,'Установлено') and contains(@text,'1.0.2')]")){throw 'Missing installed version'}
+if(!(Read-BulbaScreen).SelectSingleNode("//node[starts-with(@text,'Установлено') and contains(@text,'1.1.0')]")){throw 'Missing installed version'}
 Save-BulbaScreen 'installed'
 Open-BulbaPage 'О Бульбе'
 if(!(Read-BulbaScreen).SelectSingleNode("//node[@text='Bulba-Launcher']")){throw 'Missing Bulba details'}
 Save-BulbaScreen 'bulba'
 Open-BulbaPage 'Назад'
-Open-BulbaPage 'Обновления'
+$updates=(Read-BulbaScreen).SelectSingleNode("//node[starts-with(@text,'Обновления')]")
+Open-BulbaPage $updates.text
 if(!(Read-BulbaScreen).SelectSingleNode("//node[@text='Обновления']")){throw 'Missing updates page'}
 Save-BulbaScreen 'updates'
 'PASS installed and bundled icons, ARM64 gate, Windows links, editions, app details, installed versions and mascot screens'

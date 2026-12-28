@@ -39,7 +39,10 @@ public final class BulbaActivity extends Activity {
     private LinearLayout body,top,bottom;
     private String detail;
     private int page, savedY, width;
-    private boolean refreshing, revealKitten;
+    private boolean refreshing, revealKitten, discovering;
+    private long lastManual=-15000,lastRefresh;
+    private int projectLimit=8;
+    private String directoryNotice;
     private Bitmap friends;
     private App awaitingPermission;
     private int generation;
@@ -58,6 +61,7 @@ public final class BulbaActivity extends Activity {
         }
         if(state!=null){
             detail=state.getString("detail");
+            if(detail!=null && detail.startsWith("repo:"))detail=null;
             page=state.getInt("page");
             savedY=state.getInt("savedY");
         }
@@ -98,6 +102,7 @@ public final class BulbaActivity extends Activity {
             if(a.installedAt!=previousUpdate || !Objects.equals(a.installed,previous)){ready.remove(a);changed=true;}
         }
         if(changed)draw(false);
+        if(android.os.SystemClock.elapsedRealtime()-lastRefresh>=3600000)refresh(false);
         if(awaitingPermission!=null){
             App target=awaitingPermission;
             awaitingPermission=null;
@@ -109,21 +114,75 @@ public final class BulbaActivity extends Activity {
     @Override public void onBackPressed(){if(detail!=null)back();else if(page!=0)navigate(0);else super.onBackPressed();}
     private void navigate(int index){page=index;detail=null;draw(true);}
     private void back(){detail=null;draw(true);int y=savedY;scroll.post(()->scroll.scrollTo(0,y));}
-    private void show(String id){if(detail==null)savedY=scroll.getScrollY();detail=id;draw(true);}
+    private void show(String id){
+        if(detail==null)savedY=scroll.getScrollY();
+        detail=id;
+        if(id.startsWith("repo:")){
+            App a=byId(id);
+            if(a.packageId!=null && !a.checking && a.release==null && a.error==null){
+                a.checking=true;refreshing=true;
+                refreshGroups(Collections.singletonMap(a.repo,Collections.singletonList(a)),false);
+            }
+        }
+        draw(true);
+    }
     private App byId(String id){for(App a:apps)if(a.id.equals(id))return a;throw new IllegalArgumentException(id);}
     private static boolean orbit(App a){return "orbit-launcher".equals(a.repo);}
     private void toast(String text){Toast.makeText(this,text,Toast.LENGTH_LONG).show();}
 
     private void refresh(boolean force) {
         if(refreshing)return;
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(force && now-lastManual<15000){toast("Подождите несколько секунд перед повторной проверкой.");return;}
+        if(force)lastManual=now;
+        lastRefresh=now;
         refreshing=true;
+        discovering=true;
         Map<String,List<App>> groups=new LinkedHashMap<>();
         for(App a:apps){
-            if(a.windowsOnly())continue;
+            if(a.windowsOnly() || a.discovered())continue;
             a.checking=true;
             groups.computeIfAbsent(a.repo,k->new ArrayList<>()).add(a);
         }
         draw(false);
+        Context context=getApplicationContext();
+        Discovery index=new Discovery(context,apps,Discovery::read);
+        worker.submit(()->{
+            List<App> projects=index.sync(force);
+            for(App a:projects)a.inspect(context.getPackageManager());
+            runOnUiThread(()->{
+                if(isDestroyed())return;
+                discovering=false;directoryNotice=index.notice;
+                Map<String,App> before=new HashMap<>();
+                for(App a:apps)if(a.discovered())before.put(a.id,a);
+                apps.removeIf(App::discovered);
+                for(App a:projects){
+                    App old=before.remove(a.id);
+                    if(old!=null && (jobs.containsKey(old)||ready.containsKey(old)||old.checking)){
+                        if(!Objects.equals(old.packageId,a.packageId)||!Objects.equals(old.glob,a.glob)){
+                            stopJob(old);ready.remove(old);
+                        }else{apps.add(old);continue;}
+                    }
+                    apps.add(a);
+                }
+                for(App gone:before.values()){
+                    stopJob(gone);ready.remove(gone);downloadErrors.remove(gone);
+                }
+                if(detail!=null && detail.startsWith("repo:") && apps.stream().noneMatch(a->a.id.equals(detail)))detail=null;
+                Map<String,List<App>> extra=new LinkedHashMap<>();
+                // Prioritise the visible project and installed packages. Others load on demand.
+                apps.stream().filter(a->a.discovered() && a.packageId!=null && !a.checking)
+                    .sorted(Comparator.comparingInt(a->a.id.equals(detail)?0:a.installed()?1:2)).limit(8)
+                    .forEach(a->{a.checking=true;extra.put(a.repo,Collections.singletonList(a));});
+                refreshGroups(extra,force);
+                refreshing=apps.stream().anyMatch(a->a.checking);
+                draw(false);
+            });
+        });
+        refreshGroups(groups,force);
+    }
+
+    private void refreshGroups(Map<String,List<App>> groups,boolean force) {
         for(Map.Entry<String,List<App>> entry:groups.entrySet())worker.submit(()->{
             Map<App,Release> results=new HashMap<>();
             String issue=null;
@@ -140,9 +199,9 @@ public final class BulbaActivity extends Activity {
                 for(App a:entry.getValue()){
                     a.error=error;a.checking=false;
                     if(error==null)a.release=results.get(a);
-                    if(a.release!=null && ready.containsKey(a) && !ready.get(a).sha.equals(a.release.sha))ready.remove(a);
+                    if(ready.containsKey(a) && (a.release==null || !ready.get(a).sha.equals(a.release.sha)))ready.remove(a);
                 }
-                boolean pending=false;
+                boolean pending=discovering;
                 for(App a:apps)pending|=a.checking;
                 refreshing=pending;
                 if(!pending || (detail!=null && ("orbit".equals(detail) ? "orbit-launcher".equals(entry.getKey()) : byId(detail).repo.equals(entry.getKey()))))
@@ -187,7 +246,7 @@ public final class BulbaActivity extends Activity {
         logo.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));
         return logo;
     }
-    private ImageView appIcon(App a,int size){
+    private View appIcon(App a,int size){
         ImageView icon=new ImageView(this);
         icon.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -201,7 +260,14 @@ public final class BulbaActivity extends Activity {
             }
         }
         if(installed!=null)icon.setImageDrawable(installed);
-        else{
+        else if(a.artwork!=null)icon.setImageBitmap(a.artwork);
+        else if(a.discovered()){
+            TextView initial=text(a.name.substring(0,a.name.offsetByCodePoints(0,1)).toUpperCase(Locale.ROOT),size*.5f,HONEY,true);
+            initial.setGravity(Gravity.CENTER);initial.setBackground(shape(0xFF464031,size*.24f));
+            initial.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));
+            initial.setContentDescription("Проект "+a.repo);
+            return initial;
+        }else{
             // The tagged stable and complete Orbit icons are byte-for-byte identical.
             String resource="app_"+("stable".equals(a.id)?"complete":a.id);
             icon.setImageResource(getResources().getIdentifier(resource,"drawable",getPackageName()));
@@ -329,10 +395,11 @@ public final class BulbaActivity extends Activity {
         hero.setOnClickListener(v->show("orbit"));hero.setFocusable(true);
         body.addView(hero,fit(0));
         TextView heading=text("Приложения",20,INK,true);heading.setLetterSpacing(-.018f);body.addView(heading,fit(22));
-        List<App> others=new ArrayList<>(),desktop=new ArrayList<>();
+        List<App> others=new ArrayList<>(),desktop=new ArrayList<>(),projects=new ArrayList<>();
         App noxis=null;
         for(App app:apps){
-            if(app.windowsOnly())desktop.add(app);
+            if(app.discovered())projects.add(app);
+            else if(app.windowsOnly())desktop.add(app);
             else if("noxis".equals(app.id))noxis=app;
             else if(!orbit(app))others.add(app);
         }
@@ -347,11 +414,21 @@ public final class BulbaActivity extends Activity {
             }
         }
         if(noxis!=null)body.addView(noxisBanner(noxis),fit(12));
+        if(!projects.isEmpty()){
+            LinearLayout row=row();row.addView(text("Ещё на GitHub",20,INK,true),flex());
+            row.addView(label(String.valueOf(projects.size()),HONEY,SURFACE));body.addView(row,fit(22));
+            body.addView(text("Новые проекты "+Release.OWNER,13,SUB,false),fit(5));
+            for(App a:projects.subList(0,Math.min(projectLimit,projects.size())))body.addView(appRow(a,true),fit(11));
+            if(projects.size()>projectLimit)body.addView(button("Показать ещё",SURFACE,HONEY,()->{
+                projectLimit+=8;draw(false);
+            }),fit(12));
+        }
         if(!desktop.isEmpty()){
             body.addView(text("Для Windows",20,INK,true),fit(24));
             body.addView(text("Эти приложения устанавливаются на компьютер.",14,SUB,false),fit(4));
             for(App a:desktop)body.addView(windowsProject(a),fit(12));
         }
+        if(directoryNotice!=null)body.addView(text(directoryNotice,13,SUB,false),fit(15));
     }
 
     private FrameLayout noxisBanner(App a){
@@ -463,6 +540,7 @@ public final class BulbaActivity extends Activity {
     }
 
     private String status(App a){
+        if(a.discovered() && a.packageId==null)return "Проект на GitHub  ↗";
         if(a.hasUpdate())return a.installed+"  →  "+a.release.version;
         if(a.installed())return "Установлено  ·  "+a.installed;
         if(a.checking)return "Проверка выпусков…";
@@ -482,8 +560,8 @@ public final class BulbaActivity extends Activity {
         LinearLayout words=column();
         LinearLayout heading=row();TextView name=text(a.name,17,INK,true);
         heading.addView(name,flex());
-        if(a.preview)heading.addView(label("Preview",0xFFE4CCFF,0xFF423355));
-        else if("stable".equals(a.id))heading.addView(label("Стабильная",LEAF,0xFF363F2C));
+        if(a.previewLabel())heading.addView(label("Preview",0xFFE4CCFF,0xFF423355));
+        else if("stable".equals(a.id))heading.addView(label("Прежний профиль",LEAF,0xFF363F2C));
         words.addView(heading,fit(0));
         if(details)words.addView(text(a.about,13.5f,SUB,false),fit(5));
         TextView state=text(status(a),12.5f,a.hasUpdate()?HONEY:a.installed()?LEAF:SUB,true);
@@ -493,14 +571,24 @@ public final class BulbaActivity extends Activity {
     }
 
     private void detail(App a) {
-        body.addView(cover(a.id,25,false),new LinearLayout.LayoutParams(MATCH,dp("bulba".equals(a.id)?207:169)));
+        if(!a.discovered())body.addView(cover(a.id,25,false),new LinearLayout.LayoutParams(MATCH,dp("bulba".equals(a.id)?207:169)));
         LinearLayout title=row();
         if(!"bulba".equals(a.id)){title.addView(appIcon(a,50));gap(title,11);}
         title.addView(text(a.name,25,INK,true),flex());
-        if(a.preview)title.addView(label("Preview",0xFFE4CCFF,0xFF423355));
+        if(a.previewLabel())title.addView(label("Preview",0xFFE4CCFF,0xFF423355));
         body.addView(title,fit(20));
         body.addView(text(a.about,15,SUB,false),fit(6));
-        if(a.preview)body.addView(text("Предварительная версия. Устанавливается отдельно от стабильной.",13,HONEY,false),fit(9));
+        if(a.discovered()){
+            body.addView(text(Release.OWNER+"/"+a.repo,13,LEAF,true),fit(12));
+            if(a.packageId==null){
+                body.addView(text("Установка на Android пока недоступна.",14,SUB,false),fit(21));
+                body.addView(button("Проект на GitHub  ↗",SURFACE,HONEY,()->open(new Intent(Intent.ACTION_VIEW,Uri.parse(a.site())))),fit(16));
+                body.addView(button("Все выпуски на GitHub  ↗",CARD,INK,()->open(new Intent(Intent.ACTION_VIEW,Uri.parse(a.site()+"/releases")))),fit(10));
+                return;
+            }
+            body.addView(text("Пакет Android · "+a.packageId,13,SUB,false),fit(4));
+        }
+        if(a.previewLabel())body.addView(text("Предварительная версия. Устанавливается отдельно от прежнего Orbit Mobile.",13,HONEY,false),fit(9));
         if("noxis".equals(a.id))body.addView(text("Тестовая сборка для Android · ARM64",13,HONEY,true),fit(10));
         if(jobs.containsKey(a)){
             TextView cancel=button(progressText(a),SURFACE,HONEY,()->cancel(a));
@@ -517,7 +605,7 @@ public final class BulbaActivity extends Activity {
             TextView caption=button(a.checking?"Проверяем выпуски…":"Проверить ещё раз",SURFACE,HONEY,a.checking?null:()->refresh(true));
             body.addView(caption,fit(21));
         }
-        if(a.installed() && !"bulba".equals(a.id)){
+        if(a.installed() && !a.discovered() && !"bulba".equals(a.id)){
             body.addView(button("Открыть",a.hasUpdate()?SURFACE:LEAF,a.hasUpdate()?INK:BASE,()->launch(a)),fit(11));
         }
         if(downloadErrors.containsKey(a))body.addView(text(downloadErrors.get(a),14,RED,true),fit(9));
@@ -542,7 +630,9 @@ public final class BulbaActivity extends Activity {
 
     private LinearLayout pair(String name,String value){
         LinearLayout line=row();line.setPadding(0,dp(4),0,dp(4));
-        line.addView(text(name,13,SUB,false),flex());line.addView(text(value,13.5f,INK,true));return line;
+        line.addView(text(name,13,SUB,false),flex());
+        TextView content=text(value,13.5f,INK,true);content.setMaxWidth(dp(Math.max(125,(int)(width*.48f))));
+        content.setGravity(Gravity.END);line.addView(content);return line;
     }
 
     private String progressText(App a){
@@ -552,10 +642,11 @@ public final class BulbaActivity extends Activity {
             "  ·  "+size(a.release.bytes*value*10/elapsed)+"/с" : "";
         return (value==100?"Проверяем APK":value+" %"+speed)+"   ·   Отмена";
     }
-    private void cancel(App a){
+    private void cancel(App a){stopJob(a);draw(false);}
+    private void stopJob(App a){
         Future<?> task=jobs.remove(a);
         if(task!=null)task.cancel(true);
-        progress.remove(a);started.remove(a);draw(false);
+        progress.remove(a);started.remove(a);
     }
     private final Map<App,Integer> attempts=new HashMap<>();
     private boolean current(App a,int attempt){

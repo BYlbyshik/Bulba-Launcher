@@ -44,13 +44,19 @@ final class Release {
         return 0;
     }
 
+    static boolean repository(String repo) {
+        return repo!=null && repo.matches("[A-Za-z0-9._-]{1,100}") && !repo.matches("\\.+");
+    }
+    static boolean apkPattern(String glob) {
+        return glob!=null && glob.length()<=128 && glob.matches("[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:\\*[A-Za-z0-9_.-]*)?\\.apk");
+    }
+
     static Release parse(String repo, String glob, boolean preview, String tag, boolean prerelease,
                          String asset, String download, String hash, long size) {
-        if (repo == null || !repo.matches("[a-zA-Z0-9_-]+") || glob == null ||
-            !glob.matches("[A-Za-z0-9_.-]+\\*?[A-Za-z0-9_.-]*\\.apk") ||
+        if (!repository(repo) || !apkPattern(glob) ||
             tag==null || asset==null || preview!=prerelease || hash==null ||
             !hash.matches("sha256:[0-9a-fA-F]{64}") || size<=0 || size>1024L*1024*1024) return null;
-        String prefix=preview?"android-":"v";
+        String prefix=preview || ("orbit-launcher".equals(repo) && tag.startsWith("android-"))?"android-":"v";
         if (!tag.startsWith(prefix)) return null;
         String version=tag.substring(prefix.length()).toLowerCase(Locale.ROOT);
         if (!validVersion(version) || version.contains("-preview.")!=preview) return null;

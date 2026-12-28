@@ -19,7 +19,7 @@ namespace Bulba;
 sealed partial class StoreWindow:Window
 {
     const string Gold="FFD475", Green="C0E393", White="F9F9EF", Dim="ADB5A9", Surface="252D27", Bg="171D19";
-    readonly AppInfo[] apps=AppInfo.Read();
+    AppInfo[] apps=AppInfo.Read();
     readonly Dictionary<string,Package[]> releases=[];
     readonly Dictionary<string,Installed?> installed=[];
     readonly Dictionary<string,string> errors=[], messages=[];
@@ -82,7 +82,7 @@ sealed partial class StoreWindow:Window
     {
         string key=AppIcons.Key(id,requestedEdition??installed.GetValueOrDefault(id)?.Edition);
         var image=new Image{Width=size,Height=size,VerticalAlignment=VerticalAlignment.Center,SnapsToDevicePixels=true,
-            Source=id=="bulba"?Mascot:icons.Bundled(key)};
+            Source=id=="bulba"?Mascot:projectArt.TryGetValue(id,out var custom)?custom:icons.Bundled(key)};
         if(id=="noxis")image.Clip=new RectangleGeometry(new Rect(0,0,size,size),size*.21,size*.21);
         RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.HighQuality);
         if(icons.InstalledIcon(key) is {} source) _=UseLocalIcon(image,source);
@@ -177,7 +177,8 @@ sealed partial class StoreWindow:Window
         fitForTest=Fit;
         SizeChanged+=(_,e)=>Fit(e.NewSize.Width);
         if(!demo){
-            Loaded+=async (_,_)=>await Refresh();
+            StartDiscovery();
+            Loaded+=async (_,_)=>await Refresh(false);
             Closing+=(_,e)=>{
                 if(jobs.Count>0 && MessageBox.Show(this,"Прервать загрузки и закрыть Бульбу? Уже запущенные установщики останутся открыты.","Загрузки",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)e.Cancel=true;
             };
@@ -228,25 +229,27 @@ sealed partial class StoreWindow:Window
     {
         detail=id;
         var a=apps.Single(x=>x.Id==id);selected=Latest(a);edition=Here(a)?.Edition is {Length:>0} ed?ed:"complete";
+        _=CheckProject(a);
         Render(true);scroll.ScrollToTop();
     }
     Package? Latest(AppInfo app)=>releases.GetValueOrDefault(app.Id)?.FirstOrDefault();
     Installed? Here(AppInfo app)=>installed.GetValueOrDefault(app.Id);
     void Scan(bool refreshIcons=false){
         foreach(var app in apps){
-            if(app.AndroidOnly)continue;
+            if(app.AndroidOnly || app.Discovered)continue;
             try {installed[app.Id]=library.Find(app.Id);}
             catch(Exception e){installed.Remove(app.Id);errors[app.Id]=e.Message;}
             icons.Update(app.Id,Here(app),refreshIcons);
         }
     }
-    async Task Refresh()
+    async Task Refresh(bool force=true)
     {
         if(fetching || demo)return;
         fetching=true;sync.IsEnabled=false;
+        var syncProjects=SyncProjects(force);
         Scan(refreshIcons:true);Render();
         try{
-            await Task.WhenAll(apps.Where(a=>!a.AndroidOnly).Select(async a=>{
+            await Task.WhenAll(apps.Where(a=>!a.AndroidOnly && !a.Discovered).Select(async a=>{
                 try{
                     var result=await Releases.List(a,library.Preview,lifetime.Token);
                     if(result.Length>0)releases[a.Id]=result;
@@ -255,6 +258,7 @@ sealed partial class StoreWindow:Window
                 }
                 catch(Exception e){errors[a.Id]=e is HttpRequestException?"GitHub недоступен. Проверьте подключение.":e.Message;}
             }));
+            await syncProjects;
         }finally{
             fetching=false;sync.IsEnabled=true;
             if(detail!=null && !jobs.ContainsKey(detail))selected=Latest(apps.Single(x=>x.Id==detail));

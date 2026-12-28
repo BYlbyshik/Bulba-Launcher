@@ -13,7 +13,7 @@ namespace Bulba;
 sealed partial class StoreWindow
 {
     static string SizeLabel(long bytes)=> bytes<1048576 ? $"{bytes/1024d:0} КБ" : $"{bytes/1048576d:0.#} МБ";
-    static string Category(AppInfo app)=>app.Id switch{"orbit"=>"Система и общение","aura"=>"Музыка","im"=>"Игры","boxes"=>"Организация","disk"=>"Инструменты","noxis"=>"Файлы и общение","sigil"=>"Узоры и коды",_=>"Система"};
+    static string Category(AppInfo app)=>app.Discovered?"Проект на GitHub":app.Id switch{"orbit"=>"Система и общение","aura"=>"Музыка","im"=>"Игры","boxes"=>"Организация","disk"=>"Инструменты","noxis"=>"Файлы и общение","sigil"=>"Узоры и коды",_=>"Система"};
     static string Edition(string key)=>key switch{"launcher"=>"Orbit Launcher","messenger"=>"Orbit Messenger",_=>"Orbit Complete"};
     static TextBlock TitleLine(string text)
     {
@@ -81,6 +81,7 @@ sealed partial class StoreWindow
             },true);
             updateAll.HorizontalAlignment=HorizontalAlignment.Left;updateAll.Margin=new Thickness(0,0,0,14);body.Children.Add(updateAll);
         }
+        if(discoveryWarning!=null && tab==0)body.Children.Add(Copy(discoveryWarning,13,Gold));
         if(errors.Count!=0 && tab is 0 or 2){
             var note=Copy(errors.Values.First(),13,Gold);note.Margin=new Thickness(0,2,0,12);body.Children.Add(note);
         }
@@ -106,7 +107,7 @@ sealed partial class StoreWindow
         var line=new DockPanel{LastChildFill=true};
         var icon=Logo(a.Id,53);icon.Margin=new Thickness(0,0,15,0);Add(line,icon);
         bool external=here!=null && !here.Managed && a.Id is not ("orbit" or "bulba" or "noxis");
-        var right=Btn(a.AndroidOnly?"Подробнее":busy?"Загрузка":a.Id=="bulba" && !upgrade?"Подробнее":a.Id=="orbit"?"Выбрать":upgrade?external?"В приложении":"Обновить":here!=null?"Открыть":"Установить",
+        var right=Btn(a.Discovered || a.AndroidOnly?"Подробнее":busy?"Загрузка":a.Id=="bulba" && !upgrade?"Подробнее":a.Id=="orbit"?"Выбрать":upgrade?external?"В приложении":"Обновить":here!=null?"Открыть":"Установить",
             ()=>{if(here!=null && !upgrade && !busy && a.Id is not ("orbit" or "bulba"))Run(here.Path);else OpenDetails(a.Id);});
         right.Margin=new Thickness(8,0,0,0);right.Padding=Pad(12,8);Add(line,right,Dock.Right);
         var text=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
@@ -118,7 +119,7 @@ sealed partial class StoreWindow
         var caption=new DockPanel{Margin=new Thickness(0,13,0,0)};
         var size=Text(a.AndroidOnly?"":p!=null?SizeLabel(p.Bytes):fetching?"Проверка…":"",12,Dim);
         Add(caption,size,Dock.Right);
-        var version=Text(a.AndroidOnly?"Только Android":p!=null ? (p.Preview && !p.Version.IsPrerelease?"Beta   ·   ":"")+p.Version.ToNormalizedString():here?.Version??"GitHub Releases",12,p?.Preview==true?Gold:Dim);
+        var version=Text(a.Discovered?"BYlbyshik/"+a.Repo:a.AndroidOnly?"Только Android":p!=null ? (p.Preview && !p.Version.IsPrerelease?"Beta   ·   ":"")+p.Version.ToNormalizedString():here?.Version??"GitHub Releases",12,p?.Preview==true?Gold:Dim);
         caption.Children.Add(version);
         if(busy)Progress(a,tile);
         else if(tab==3)tile.Children.Add(Copy(messages.GetValueOrDefault(a.Id)??"",13,Green));
@@ -156,6 +157,7 @@ sealed partial class StoreWindow
         desc.Children.Add(Copy(a.Description));
         header.Children.Add(desc);group.Children.Add(header);
         var hero=Box(group,Surface,22,new Thickness(22));hero.Margin=new Thickness(0,16,0,0);body.Children.Add(hero);
+        if(a.Discovered){ProjectInfo(a,group);return;}
         if(a.AndroidOnly){
             group.Children.Add(TitleLine("Доступно на Android"));
             group.Children.Add(Copy("Версии для Windows пока нет. Откройте Бульбу на телефоне или скопируйте ссылку на выпуск с APK."));
@@ -284,7 +286,7 @@ sealed partial class StoreWindow
         body.Children.Add(Copy("Проверяем размер и контрольную сумму каждого файла по данным GitHub Releases. Установки запускаются только по вашему выбору.",13));
     }
     void Save(){try{library.Save();}catch(Exception e){MessageBox.Show(this,e.Message,Title);}}
-    void Web(AppInfo a){try{Process.Start(new ProcessStartInfo(a.Releases){UseShellExecute=true});}catch(Exception e){MessageBox.Show(this,e.Message,Title);}}
+    void Web(AppInfo a,bool project=false){try{Process.Start(new ProcessStartInfo(project?"https://github.com/BYlbyshik/"+a.Repo:a.Releases){UseShellExecute=true});}catch(Exception e){MessageBox.Show(this,e.Message,Title);}}
     void Run(string file){try{Library.Launch(file);}catch(Exception e){MessageBox.Show(this,e.Message,Title);}}
     void Remove(AppInfo a)
     {
@@ -307,7 +309,7 @@ sealed partial class StoreWindow
                     speeds[a.Id]=(read,p.Bytes,watch);
                     if(read<0)Render();else PaintProgress(a.Id);
                 });
-                messages[a.Id]=await library.Install(a,p,mode,progress,request.Token);
+                messages[a.Id]=a.Discovered ? await SaveProject(a,p,progress,request.Token) : await library.Install(a,p,mode,progress,request.Token);
                 if(a.Id=="bulba")restart=library.Apps[a.Id].Path;
             }finally{downloads.Release();}
         }

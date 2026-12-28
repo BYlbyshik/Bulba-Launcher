@@ -1,3 +1,5 @@
 # Preserve the release snapshots byte for byte, including their original line endings.
 res/drawable/app_*.xml -text
+res/drawable/orbit_*.xml -text
+res/values/orbit_launcher_colors.xml -text
 res/drawable-nodpi/*.png binary

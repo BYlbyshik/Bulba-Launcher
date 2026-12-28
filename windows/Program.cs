@@ -23,6 +23,8 @@ static class Program
                 void Pass(string name)=>File.AppendAllText(log,"PASS "+name+Environment.NewLine);
                 if(args is ["--check-feed"]){
                     var items=AppInfo.Read();
+                    var discovered=Task.Run(()=>new GitHubCatalog(Path.Combine(Path.GetTempPath(),"bulba-index-"+Guid.NewGuid().ToString("N"))).Discover(true,default)).GetAwaiter().GetResult();
+                    Pass("GitHub public projects: "+items.Length+" built in, "+discovered.Length+" discovered");
                     foreach(var a in items){
                         if(a.AndroidOnly){Pass(a.Id+" Android-only, no PC download");continue;}
                         var files=Task.Run(()=>Releases.List(a,false,default)).GetAwaiter().GetResult();
@@ -57,6 +59,7 @@ static class Program
                     }).GetAwaiter().GetResult();
                     return 0;
                 }
+                Task.Run(()=>CatalogChecks.Run(Pass)).GetAwaiter().GetResult();
                 Checks(Pass);
                 var window=new StoreWindow(true);
                 window.Screens(Pass);
@@ -145,7 +148,7 @@ sealed partial class StoreWindow
     {
         foreach(var a in apps){
             if(a.AndroidOnly)continue;
-            string tag=a.Id switch{"noxis"=>"0.11.5","orbit"=>"3.0.14","im"=>"0.2.0-beta.23","boxes"=>"1.4.0","disk"=>"1.3.0","aura"=>"0.3.11",_=>"1.0.2"};
+            string tag=a.Id switch{"noxis"=>"0.11.5","orbit"=>"3.0.14","im"=>"0.2.0-beta.23","boxes"=>"1.4.0","disk"=>"1.3.0","aura"=>"0.3.11",_=>"1.1.0"};
             int size=a.Id switch{"noxis"=>260682340,"orbit"=>95300000,"im"=>42167232,"boxes"=>74558363,"disk"=>348825,"aura"=>110987259,_=>74500000};
             releases[a.Id]=[new(a.Name,"v"+tag,SemanticVersion.Parse(tag),size,"",new Uri(a.Releases),"",a.Preview)];
         }
@@ -164,7 +167,7 @@ sealed partial class StoreWindow
             using var output=File.Create(name+".png");png.Save(output);
             pass(name);
         }
-        installed["bulba"]=new("Bulba-Launcher.exe","1.0.2",false);
+        installed["bulba"]=new("Bulba-Launcher.exe","1.1.0",false);
         ShowTab(0);Capture("catalog",1160,910);
         OpenDetails("sigil");Capture("sigil",880,620);
         OpenDetails("noxis");Capture("noxis",880,620);
@@ -173,6 +176,13 @@ sealed partial class StoreWindow
         Width=736;ShowTab(0);Capture("compact",736,720);
         ShowTab(4);Capture("settings",736,620);
         ShowTab(3);Capture("rest",736,620);
+        // Fixture kept inside the offline layout test, never shown to real users.
+        var sample=new AppInfo("repo:101","Luna","Луна","Тестовый проект · Лунный календарь","Luna-*.exe",null);
+        apps=[..apps,sample];
+        projectArt[sample.Id]=Monogram(sample.Name);
+        releases[sample.Id]=[new("Luna-1.0.0.exe","v1.0.0",SemanticVersion.Parse("1.0.0"),3410000,"",new Uri(sample.Releases),"",false)];
+        ShowTab(0);search.Text="Луна";Capture("project-search",736,620);
+        OpenDetails(sample.Id);Capture("project",736,620);
     }
     static Brush InkBg()=>Art.Ink(Bg);
 }

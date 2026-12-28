@@ -2,15 +2,19 @@
 
 **[Download for Windows x64](https://github.com/BYlbyshik/Bulba-Launcher/releases/latest/download/Bulba-Launcher.exe) · [Download for Android](https://github.com/BYlbyshik/Bulba-Launcher/releases/latest/download/Bulba-Launcher.apk) · [Release history](https://github.com/BYlbyshik/Bulba-Launcher/releases)**
 
-Browse all eight public BYlbyshik projects on Windows and Android. Choose an Orbit edition, check installed versions and download updates from the original GitHub releases. The interface stays in Russian. Projects for the other platform link to their release or repository page.
+Browse BYlbyshik’s public projects on Windows and Android. Starting with 1.1, newly published repositories and their icons can appear in both clients without a Bulba update. Choose an Orbit edition, check installed versions and download updates from the original GitHub releases. The interface stays in Russian. Projects for the other platform link to their release or repository page.
 
 ![Bulba Launcher on Windows](docs/windows.png)
 
-## Choose an app
+## Automatic catalog
+
+Bulba checks [public repositories](https://github.com/BYlbyshik?tab=repositories) on GitHub and keeps the last successful catalog for offline use. The built-in apps work on the first launch, too. To publish a new app, put `icon.png` in the repository root. Add [a small bulba.json file](docs/catalog.md) for a custom icon path or verified downloads. No separate catalog service is needed.
+
+## Built-in apps
 
 | Project | Windows | Android |
 | --- | --- | --- |
-| [Orbit](https://github.com/BYlbyshik/orbit-launcher) | Launcher, Messenger or Complete | Mobile, Messenger or Complete in Preview, plus the stable app |
+| [Orbit](https://github.com/BYlbyshik/orbit-launcher) | Launcher, Messenger or Complete | Mobile Assistant, Messenger, Complete or Classic |
 | [AURA](https://github.com/BYlbyshik/AURA) | Music player with setup and portable editions | Music player |
 | [ImLauncher](https://github.com/BYlbyshik/ImLauncher) | Game and modpack manager, beta | — |
 | [NOXIS](https://github.com/BYlbyshik/NOXIS) | Desktop client installer | ARM64 test APK |
@@ -41,7 +45,7 @@ Open the APK and confirm installation with Android. Choose a package in the cata
   <img src="docs/platforms.png" width="31%" alt="NOXIS and Windows apps in the Android catalog">
 </p>
 
-**Existing Orbit Preview users should choose Complete** to keep their profile. The other two editions have separate local identities and their own data directories. They can be installed together.
+**Keep your existing Orbit profile.** Select Classic for the former stable Orbit Mobile. For a Preview install, choose the same edition. The original all-in-one Preview upgrades to Complete. The four packages have independent profiles and can coexist. [Orbit edition guide](https://github.com/BYlbyshik/orbit-launcher#orbit-mobile).
 
 ## Icons and platform support
 
@@ -71,7 +75,7 @@ For the Windows client use a .NET 8 compatible SDK on Windows with PowerShell 7.
 ./windows/Build.ps1 -Test
 ```
 
-The self-contained executable goes to `artifacts/windows`. Local checks cover release selection, invalid downloads, ZIP paths, saved library preferences and desktop layouts. The optional `--check-feed` switch checks public release metadata. The optional `--check-install` switch downloads DiskScope and ImLauncher to a fresh temporary folder, creates shortcuts in that folder and reopens its test library without launching the packages. Both write a report in the current directory.
+The self-contained executable goes to `artifacts/windows`. Local checks cover project discovery, icon fallback, offline catalog recovery, release selection, invalid downloads, ZIP paths, saved library preferences and desktop layouts. The optional `--check-feed` switch checks public release metadata. The optional `--check-install` switch downloads DiskScope and ImLauncher to a fresh temporary folder, creates shortcuts in that folder and reopens its test library without launching the packages. Both write a report in the current directory.
 
 Android builds use the Android SDK and a JDK. Keep your signing material outside the checkout. See [building the APK](android/README.md).
 

@@ -60,7 +60,7 @@ sealed class Library
     internal Installed? Find(string id)
     {
         const string keyPath=@"Software\Microsoft\Windows\CurrentVersion\Uninstall";
-        if(id=="bulba") return new(Environment.ProcessPath!,Version(Environment.ProcessPath!,"1.0.2"),false);
+        if(id=="bulba") return new(Environment.ProcessPath!,Version(Environment.ProcessPath!,"1.1.0"),false);
         if(id=="noxis"){
             if(testing)return null;
             using var k=Registry.CurrentUser.OpenSubKey(keyPath+@"\NOXIS_is1");
@@ -210,7 +210,7 @@ sealed class Library
     internal async Task<string> Install(AppInfo app,Package pkg,string edition,IProgress<long> progress,CancellationToken cancel)
     {
         bool auraSetup=app.Id=="aura" && pkg.Name.EndsWith("-Windows-x64-Setup.exe",StringComparison.Ordinal);
-        if(app.AndroidOnly)throw new InvalidOperationException("Приложение доступно только на Android.");
+        if(app.Discovered || app.AndroidOnly)throw new InvalidOperationException("Приложение доступно только на Android.");
         bool setup=app.Id is "orbit" or "noxis" || auraSetup;
         bool self=app.Id=="bulba";
         var before=Find(app.Id);

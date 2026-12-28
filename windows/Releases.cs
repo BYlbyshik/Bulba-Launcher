@@ -13,6 +13,7 @@ sealed record AppInfo(string Id,string Repo,string Name,string Description,strin
 {
     internal string Releases => $"https://github.com/BYlbyshik/{Repo}/releases";
     internal bool Preview => Id=="im";
+    internal bool Discovered => Id.StartsWith("repo:",StringComparison.Ordinal);
     internal bool AndroidOnly => Windows==null;
     internal static AppInfo[] Read()
     {
@@ -35,7 +36,7 @@ static class Releases
     {
         var client=new HttpClient(new HttpClientHandler {AllowAutoRedirect=false,UseCookies=false,AutomaticDecompression=DecompressionMethods.GZip})
             { Timeout=TimeSpan.FromSeconds(30), MaxResponseContentBufferSize=5*1024*1024 };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Bulba-Launcher/1.0.2");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Bulba-Launcher/1.1.0");
         return client;
     }
     static bool Match(string file,string pattern)
@@ -56,6 +57,7 @@ static class Releases
             string tag=release.GetProperty("tag_name").GetString()!;
             if(!Regex.IsMatch(tag,@"^v?[0-9][0-9a-zA-Z.+_-]{0,90}$") ||
                !SemanticVersion.TryParse(tag.TrimStart('v'),out var version)) continue;
+            if(app.Discovered && (tag!="v"+version.ToNormalizedString() || version.IsPrerelease || preview))continue;
             if(app.Id=="orbit" && version < new SemanticVersion(3,0,14)) continue;
             preview|=version.IsPrerelease;
             if(preview && !app.Preview && !allowTests) continue;
@@ -65,6 +67,7 @@ static class Releases
                 string name=asset.GetProperty("name").GetString()!;
                 bool full=app.Id=="aura" && name=="AURA-"+version.ToNormalizedString()+"-Windows-x64-Setup.exe";
                 if((!full && !Match(name,app.Windows.Replace("*",version.ToNormalizedString()))) || !Regex.IsMatch(name,@"^[A-Za-z0-9_.+-]{1,140}$")) continue;
+                if(app.Discovered && Regex.IsMatch(name,@"\A(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\.",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))continue;
                 long bytes=asset.GetProperty("size").GetInt64();
                 if(bytes is <= 0 or > 1073741824 || !asset.TryGetProperty("digest",out var digest) ||
                     digest.GetString() is not string hash || !Regex.IsMatch(hash,"^sha256:[0-9a-fA-F]{64}$")) continue;

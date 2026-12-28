@@ -13,10 +13,20 @@ public final class ReleaseChecks {
         check(get("SIGIL","SIGIL-*.apk","SIGIL-1.0.1.apk","v1.0.1",false)!=null);
         check(get("NOXIS","NOXIS-*-android-arm64-debug.apk","NOXIS-0.11.5-android-arm64-debug.apk","v0.11.5",false)!=null);
         check(get("NOXIS","NOXIS-*-android-arm64-debug.apk","NOXIS-0.11.5-android-x86-debug.apk","v0.11.5",false)==null);
-        Release next=get("Bulba-Launcher","Bulba-Launcher.apk","Bulba-Launcher.apk","v1.0.2",false);
-        check(next!=null && Release.compare(next.version,"1.0.1")>0);
-        check(Release.compare(next.version,"1.0.2")==0);
-        check(get("orbit-launcher","Orbit-Mobile.apk","Orbit-Mobile.apk","v3.0.3",false)!=null);
+        Release next=get("Bulba-Launcher","Bulba-Launcher.apk","Bulba-Launcher.apk","v1.1.0",false);
+        check(next!=null && Release.compare(next.version,"1.0.2")>0);
+        check(Release.compare(next.version,"1.1.0")==0);
+        check(get("orbit-launcher","Orbit-Mobile.apk","Orbit-Mobile.apk","v3.0.14",false)!=null);
+        for(String edition:new String[]{"Classic","Complete","Assistant","Messenger"}){
+            String asset="Orbit-"+edition+".apk";
+            check(get("orbit-launcher",asset,asset,"android-3.0.15",false)!=null);
+            check(get("orbit-launcher",asset,asset,"android-3.0.15",true)==null);
+        }
+        check(get("New.Project","Sketch-*.apk","Sketch-1.0.0.apk","v1.0.0",false)!=null);
+        check(get("New.Project","Sketch-*.apk","Sketch-1.0.0.apk","android-1.0.0",false)==null);
+        check(!Release.repository("..") && !Release.repository("a/b") && !Release.repository("%2F"));
+        check(!Release.apkPattern("../path.apk") && !Release.apkPattern("https://a.b/app.apk"));
+        check(!Release.apkPattern("app-**.apk") && !Release.apkPattern("app-*.exe"));
         for(String p:new String[]{"Mobile","Assistant","Messenger"})
             check(get("orbit-launcher","Orbit-"+p+"-*.apk","Orbit-"+p+"-3.0.14-Preview.1.apk","android-3.0.14-preview.1",true)!=null);
         check(get("orbit-launcher","Orbit-Mobile-*.apk","Orbit-Messenger-3.0.14-Preview.1.apk","android-3.0.14-preview.1",true)==null);
