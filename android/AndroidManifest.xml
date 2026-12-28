@@ -1,0 +1,26 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.bylbyshik.bulba">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <queries>
+        <package android:name="app.aura.music"/>
+        <package android:name="dev.sigil.android"/>
+        <package android:name="inventory.boxes"/>
+        <package android:name="dev.orbit.launcher.mobile"/>
+        <package android:name="dev.orbit.launcher.mobile.preview"/>
+        <package android:name="dev.orbit.launcher.mobile.assistant.preview"/>
+        <package android:name="dev.orbit.launcher.mobile.messenger.preview"/>
+    </queries>
+    <application android:allowBackup="false" android:label="Бульба" android:icon="@mipmap/ic_bulba"
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:usesCleartextTraffic="false" android:supportsRtl="true">
+        <activity android:name=".BulbaActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <provider android:name=".ApkProvider" android:authorities="dev.bylbyshik.bulba.packages"
+            android:exported="false" android:grantUriPermissions="true"/>
+    </application>
+</manifest>

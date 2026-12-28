@@ -1,0 +1,57 @@
+{
+  "apps": [
+    {
+      "id": "orbit",
+      "repo": "orbit-launcher",
+      "name": "Orbit",
+      "description": "Рабочий стол, мессенджер и общая сеть. Выберите свой набор функций.",
+      "windows": "Orbit-Setup-x64.exe",
+      "android": "Orbit-Mobile-*.apk"
+    },
+    {
+      "id": "aura",
+      "repo": "AURA",
+      "name": "AURA",
+      "description": "Музыка из вашей коллекции с эквалайзером и визуальными эффектами.",
+      "windows": "AURA-*-Windows-x64-Portable.exe",
+      "android": "AURA-*-Android.apk"
+    },
+    {
+      "id": "im",
+      "repo": "ImLauncher",
+      "name": "ImLauncher",
+      "description": "Игровые сборки, моды и серверы Minecraft.",
+      "windows": "ImLauncher-*-Windows-x64.zip"
+    },
+    {
+      "id": "boxes",
+      "repo": "box-inventory",
+      "name": "Коробки",
+      "description": "Домашний каталог вещей с фотографиями и QR-этикетками.",
+      "windows": "BoxInventory-Windows.exe",
+      "android": "BoxInventory.apk"
+    },
+    {
+      "id": "disk",
+      "repo": "DiskScope",
+      "name": "DiskScope",
+      "description": "Интерактивная карта диска. Узнайте, что занимает место.",
+      "windows": "DiskScope.exe"
+    },
+    {
+      "id": "sigil",
+      "repo": "SIGIL",
+      "name": "SIGIL",
+      "description": "Зашифрованные послания в узорах для печати и сканирования.",
+      "android": "SIGIL-*.apk"
+    },
+    {
+      "id": "bulba",
+      "repo": "Bulba-Launcher",
+      "name": "Бульба",
+      "description": "Единый каталог приложений для компьютера и телефона.",
+      "windows": "Bulba-Launcher.exe",
+      "android": "Bulba-Launcher.apk"
+    }
+  ]
+}

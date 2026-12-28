@@ -1,0 +1,39 @@
+package dev.bylbyshik.bulba;
+import java.io.*;
+import java.net.URL;
+
+public final class ReleaseChecks {
+    static final String HASH="sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    static void check(boolean valid){if(!valid)throw new AssertionError();}
+    static Release get(String repo,String glob,String asset,String tag,boolean preview) {
+        return Release.parse(repo,glob,preview,tag,preview,asset,Release.HOME+repo+"/releases/download/"+tag+"/"+asset,HASH,3);
+    }
+    public static void main(String[] args) throws Exception {
+        check(get("AURA","AURA-*-Android.apk","AURA-0.3.11-Android.apk","v0.3.11",false)!=null);
+        check(get("SIGIL","SIGIL-*.apk","SIGIL-1.0.1.apk","v1.0.1",false)!=null);
+        check(get("Bulba-Launcher","Bulba-Launcher.apk","Bulba-Launcher.apk","v1.0.0",false)!=null);
+        check(get("orbit-launcher","Orbit-Mobile.apk","Orbit-Mobile.apk","v3.0.3",false)!=null);
+        for(String p:new String[]{"Mobile","Assistant","Messenger"})
+            check(get("orbit-launcher","Orbit-"+p+"-*.apk","Orbit-"+p+"-3.0.14-Preview.1.apk","android-3.0.14-preview.1",true)!=null);
+        check(get("orbit-launcher","Orbit-Mobile-*.apk","Orbit-Messenger-3.0.14-Preview.1.apk","android-3.0.14-preview.1",true)==null);
+        check(get("AURA","AURA-*-Android.apk","AURA-fake-Android.apk","v0.3.11",false)==null);
+        check(get("a/b","Test.apk","Test.apk","v0.0.0",false)==null);
+        check(Release.parse("AURA","AURA.apk",false,"v0.3.11",false,"AURA.apk","https://github.com/other/AURA/releases/download/v0.3.11/AURA.apk",HASH,3)==null);
+        check(!Release.allowedRedirect(new URL("http://release-assets.githubusercontent.com/asset")));
+        check(!Release.allowedRedirect(new URL("https://release-assets.githubusercontent.com.other.org/asset")));
+        check(!Release.allowedRedirect(new URL("https://user@release-assets.githubusercontent.com/asset")));
+        check(Release.allowedRedirect(new URL("https://release-assets.githubusercontent.com/asset")));
+        check(Release.compare("3.0.11-preview.1","3.0.8-preview.1")>0);
+        check(Release.compare("3.0.11-preview.1","3.0.11-preview.2")<0);
+        check(Release.compare("3.0.11","3.0.11-preview.1")>0);
+        check(Release.compare("3.0.11","3.0.11")==0);
+        Release release=get("box-inventory","BoxInventory.apk","BoxInventory.apk","v1.4.0",false);
+        for(String value:new String[]{"abc","ab","ABC","abcd"}) {
+            boolean valid;
+            try {release.transfer(new ByteArrayInputStream(value.getBytes("UTF-8")),new ByteArrayOutputStream(),p->check(p<=100));valid=true;}
+            catch(IOException expected){valid=false;}
+            check(valid==value.equals("abc"));
+        }
+        System.out.println("PASS catalog assets, editions, release order, redirects, owner, size and digest");
+    }
+}

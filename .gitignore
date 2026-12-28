@@ -1,0 +1,14 @@
+**/bin/
+**/obj/
+artifacts/
+*.user
+*.keystore
+*.jks
+*.pfx
+**/.gradle/
+*.apk
+*.exe
+*.log
+local.properties
+*.properties.local
+**/build/

@@ -1,0 +1,130 @@
+using System.Windows;
+using System.IO;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Security.Cryptography;
+using System.IO.Compression;
+using NuGet.Versioning;
+
+namespace Bulba;
+
+static class Program
+{
+    [STAThread]
+    static int Main(string[] args)
+    {
+        bool test=args is ["--self-test"] or ["--check-feed"] or ["--check-install"] or ["--write-icon"];
+        try {
+            var app=new Application();
+            if(args is ["--write-icon"]){Art.WriteIcon("Bulba.ico");return 0;}
+            if(test){
+                string log="report.txt";
+                File.WriteAllText(log,"");
+                void Pass(string name)=>File.AppendAllText(log,"PASS "+name+Environment.NewLine);
+                if(args is ["--check-feed"]){
+                    var items=AppInfo.Read();
+                    foreach(var a in items){
+                        var files=Task.Run(()=>Releases.List(a,false,default)).GetAwaiter().GetResult();
+                        if(files.Length==0 && a.Id!="bulba")throw new Exception(a.Name+" no packages");
+                        Pass(a.Id+" "+files.FirstOrDefault()?.Name);
+                    }
+                    return 0;
+                }
+                if(args is ["--check-install"]){
+                    Library.Isolate();
+                    Task.Run(async()=>{
+                        var lib=new Library{Folder=Path.Combine(Library.Root,"Apps")};
+                        var app=AppInfo.Read().Single(a=>a.Id=="disk");
+                        var releases=await Releases.List(app,false,default);
+                        var copy=releases[0];
+                        await lib.Install(app,copy,"",new Progress<long>(),default);
+                        var opened=Library.Open();
+                        var installed=opened.Find(app.Id)??throw new Exception("Detection");
+                        string shortcut=Path.Combine(Library.Root,"DiskScope.lnk");
+                        if(!Library.Owned(app.Id,installed.Path) || !File.Exists(shortcut) || installed.Version!=copy.Version.ToNormalizedString())
+                            throw new Exception("Installed file, version or shortcut");
+                        Pass("Real public package downloaded and verified, installed to isolated directory, shortcut created, library reloaded. No installed executable launched.");
+                    }).GetAwaiter().GetResult();
+                    return 0;
+                }
+                Checks(Pass);
+                var window=new StoreWindow(true);
+                window.Screens(Pass);
+                return 0;
+            }
+            return app.Run(new StoreWindow());
+        }catch(Exception e){
+            if(test)File.AppendAllText("report.txt",e.ToString());
+            else MessageBox.Show(e.Message,"Бульба");
+            return 1;
+        }
+    }
+
+    static void Checks(Action<string> pass)
+    {
+        var a=AppInfo.Read().Single(x=>x.Id=="disk");
+        byte[] bytes=[5,7,9,13];
+        string hash=Convert.ToHexString(SHA256.HashData(bytes));
+        var data=System.Text.Json.JsonSerializer.Serialize(new[]{new{tag_name="v1.3.0",draft=false,prerelease=false,assets=new[]{
+            new{name="DiskScope.exe",size=4,digest="sha256:"+hash,browser_download_url=a.Releases+"/download/v1.3.0/DiskScope.exe"}}}});
+        var p=Releases.Parse(a,data,false).Single();
+        if(Releases.Parse(a,data.Replace("github.com","github.local"),false).Length>0 ||
+            Releases.Parse(a,data.Replace(hash,"abc"),false).Length>0 ||
+            Releases.Parse(a,data.Replace("prerelease\":false","prerelease\":true"),false).Length>0)throw new Exception("Feed selection");
+        pass("Owner, asset, digest and channel");
+        var lib=new Library {Folder=Path.Combine(Path.GetTempPath(),"example"),Desktop=false,Preview=true};
+        lib.Apps["disk"]=new("DiskScope.exe","1.3.0",true);
+        lib.Apps["im"]=new("ImLauncher.exe","0.2.0-beta.23",true);
+        var persisted=System.Text.Json.JsonSerializer.Deserialize<Library>(System.Text.Json.JsonSerializer.Serialize(lib))!;
+        if(persisted.Apps.Count!=2 || persisted.Apps["disk"]!=lib.Apps["disk"] || persisted.Desktop || !persisted.Preview || persisted.Folder!=lib.Folder)
+            throw new Exception("Settings roundtrip");
+        pass("Library settings and two installed apps after reopen");
+        void Run(byte[] input)=>Releases.Transfer(new MemoryStream(input),Stream.Null,p,_=>{},default).GetAwaiter().GetResult();
+        Run(bytes);
+        foreach(var bad in new byte[][]{[5,7,9,14],[1,2],[5,7,9,13,16]}){
+            try{Run(bad);throw new Exception("Bad download accepted");}catch(InvalidDataException){}
+        }
+        pass("SHA-256 and exact length");
+        string folder=Path.Combine(Path.GetTempPath(),"bulba-unpack-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        foreach(bool valid in new[]{true,false}){
+            string zip=Path.Combine(folder,valid?"valid.zip":"invalid.zip");
+            using(var z=ZipFile.Open(zip,ZipArchiveMode.Create))z.CreateEntry(valid?"ImLauncher.exe":"../outside.txt");
+            try{Library.Unpack(zip,Path.Combine(folder,valid?"good":"bad"));if(!valid)throw new Exception("Unsafe path accepted");}
+            catch(InvalidDataException) when(!valid){}
+        }
+        pass("Portable extraction and containment");
+    }
+}
+sealed partial class StoreWindow
+{
+    internal void Screens(Action<string> pass)
+    {
+        foreach(var a in apps){
+            string tag=a.Id switch{"orbit"=>"3.0.14","im"=>"0.2.0-beta.23","boxes"=>"1.4.0","disk"=>"1.3.0","aura"=>"0.3.11",_=>"1.0.0"};
+            int size=a.Id switch{"orbit"=>95300000,"im"=>42167232,"boxes"=>74558363,"disk"=>348825,"aura"=>110987259,_=>66000000};
+            releases[a.Id]=[new(a.Name,"v"+tag,SemanticVersion.Parse(tag),size,"",new Uri(a.Releases),"",a.Preview)];
+        }
+        void Capture(string name,int w,int h){
+            fitForTest!(w);
+            root.Width=w;root.Height=h;
+            root.Measure(new Size(w,h));root.Arrange(new Rect(0,0,w,h));root.UpdateLayout();
+            var render=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
+            var view=new DrawingVisual();
+            using(var drawing=view.RenderOpen()){
+                drawing.DrawRectangle(InkBg(),null,new Rect(0,0,w,h));
+                drawing.DrawRectangle(new VisualBrush(root){Stretch=Stretch.None, AlignmentX=AlignmentX.Left,AlignmentY=AlignmentY.Top},null,new Rect(0,0,w,h));
+            }
+            render.Render(view);
+            var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(render));
+            using var output=File.Create(name+".png");png.Save(output);
+            pass(name);
+        }
+        installed["bulba"]=new("Bulba-Launcher.exe","1.0.0",false);
+        ShowTab(0);Capture("catalog",1160,785);
+        OpenDetails("orbit");Capture("editions",1160,730);
+        Width=736;ShowTab(0);Capture("compact",736,720);
+        ShowTab(4);Capture("settings",736,620);
+    }
+    static Brush InkBg()=>Art.Ink(Bg);
+}
